@@ -1,11 +1,246 @@
 To use This plugin do /tsentity wand to get the wand and right click to select an entity
 then left click to set the view distance
 
+With the wand in your main hand, the wand comes first. Right-click selects the display you look at, and left-click
+sets its range, even when the click lands on another entity: a prop's click spot (an interaction entity), an NPC, a
+mob. That entity's own action doesn't run. Which display gets selected is still decided by where you look (the
+display closest to your line of sight within 10 blocks), not by what the click lands on. Without the wand, clicks
+work as normal. Other plugins' click actions skip the click if they follow the usual Bukkit rule for cancelled events
+(ignoreCancelled = true); the server's own reactions (an interaction entity recording the click for a datapack or
+command block, a door opening, a mob being hit) always stop.
+
+
+Converting item frames into item displays (/tsentity frames)
+-------------------------------------------------------------
+/tsentity frames [radius] [tidy] [confirm]   item frames holding a prop become item displays (maps stay frames)
+/tsentity frames undo [radius]               puts the frames back
+
+Each display draws its item exactly as its frame did, for every model, without reading the resource pack:
+
+  - Where it stands: the centre of the frame's block (the frame entity stands 0.46875 short of it, against the
+    wall), unturned. Same block as the frame, so it gets the same light.
+  - Mode: FIXED. That is the context an item frame draws its item in, so the client applies each model's own
+    frame settings ("display" -> "fixed" in the model file: the size, turn and position its author gave it for
+    item frames) exactly as it did in the frame.
+  - Transformation: the frame's own placement, as the 26.3 client's ItemFrameRenderer does it:
+        turn for the facing    up: X -90, down: X +90 (both Y 180); walls: Y 180 minus the facing's yaw
+                               (south 0, west 90, north 180, east 270)
+        0.4375 toward the wall (0.5 for an invisible frame: no board, so the item sits 1/16 closer)
+        the frame's rotation   0-7 steps of 45 degrees around the facing
+        half size              (scale 0.5)
+        a half turn back       the item display renderer turns every item 180 degrees; this cancels it
+    Written out:  frame:   T(block centre) * Rx * Ry * T(0, 0, depth) * Rz(45 * steps) * S(0.5) * F * model
+                  display: T(block centre) * transformation * Ry(180) * F * model     (F = the model's "fixed")
+    so transformation = Rx * Ry * T(0, 0, depth) * Rz(45 * steps) * S(0.5) * Ry(-180).
+  - Glow item frames draw their item full bright: the display gets brightness 15/15.
+  - The display remembers its frame (tsentity:from_frame: facing, rotation, visible, fixed, glow, invulnerable,
+    position, and "2" for this exact conversion; older records stop at the position), which is what undo and
+    TSUpdater's update13 use.
+
+The maths and its tests: src/main/java/com/mikemik44/tsentity/FramePlacement.java and
+src/test/java/com/mikemik44/tsentity/FramePlacementTest.java (every facing, every 45 degree step, visible and
+invisible frames, models with and without their own frame settings, checked against a step-by-step copy of the client).
+
+Options (config.yml):
+  frames-mode: fixed   (default) as above.
+  frames-mode: none    mode NONE instead: the client then skips the model's "fixed" settings, so the plugin reads them
+                       from the packs and multiplies them into the transformation (transformation * Ry(180) * F *
+                       Ry(-180)). Only done where the packs give them exactly; others stay FIXED. Not done where the
+                       settings come from a vanilla parent the packs don't include (block/block halves every block,
+                       item/generated turns sprites 180 degrees), where the item can show several models, or where it
+                       shows another model by display context.
+  frames-tidy: false   (default) true, or the word "tidy" in the command: a model whose side toward its wall or floor
+                       is within 0.1 block of it is moved onto it. Only a move; the size and turn stay the frame's.
+
+Earlier versions (before 2026-12) always switched converted displays to mode NONE ("tidied") and so had to rebuild
+every model's frame settings from the packs; that went wrong for the cases listed under frames-mode: none (blocks at
+twice their size, sprites turned around, props moved). TSUpdater's update13 puts those displays back to the exact
+look of their frame (each keeps a record, so it can be undone). Install this TSEntity before running it: a refit of a
+display made from a frame now only resizes its culling box and never moves it.
+
+
+Custom model data onto the pack's thresholds (/tsentity fixcmd)
+----------------------------------------------------------------
+/tsentity fixcmd [radius] [confirm]   item displays whose custom_model_data sits between two thresholds
+/tsentity fixcmd undo                 puts the last run back
+
+A range_dispatch on custom_model_data shows the entry with the HIGHEST THRESHOLD AT OR UNDER the item's value, not
+the nearest one (that is how the 26.3 client picks: thresholds sorted, the last one at or under the value). With
+thresholds 5 and 10, an item with custom_model_data 9 shows 5's model. Such in-between values work, but they hide
+which model a prop really is, and they change model as soon as someone adds a threshold between them.
+
+For each item display within the radius (default 32, at most 128) the command reads the item's definition from the
+culling packs (assets/<ns>/items/<path>.json, from its item_model, else its item type). Every range_dispatch on
+custom_model_data that the item goes through counts: the float it reads (its "index", divided by its "scale") moves
+onto the threshold the client already shows. Nothing changes on screen.
+
+  - 9 with thresholds 5 and 10 becomes 5. 10 stays 10. 57.5 becomes 10.
+  - Under every threshold (4 with thresholds 5 and 10): left alone and listed. The client shows the fallback there,
+    and no threshold would show it.
+  - A float that another dispatch of the same item reads exactly (a composite of two parts), or that two dispatches
+    want on different thresholds, is left alone and listed.
+  - Legacy packs: with no item definition but models/item/<item>.json "overrides" with a custom_model_data
+    predicate, the client took the LAST override in file order whose value is at or under the item's; float 0
+    moves onto that override's value. (26.3 clients don't read overrides any more; this is for packs that still
+    carry them.)
+
+Without "confirm" it lists what would change (old -> new and the model), marks those displays with yellow particles
+for a few seconds and offers [Apply]. With "confirm" it changes them, fits each culling box again (the same model,
+so normally the same box; a display that was never fitted gets one) and offers [Undo]. Undo remembers the last run
+until the server restarts.
+
+Examples:
+  /tsentity fixcmd               dry run, 32 blocks around you
+  /tsentity fixcmd 64 confirm    apply within 64 blocks
+  /tsentity fixcmd undo          put the last run back
+
+Why weren't in-between values "fitted correctly"? The culling part already picks the model the client shows for an
+in-between value (Models.pick: highest threshold at or under, later entry wins a tie, NaN takes the fallback);
+there is no exact-match lookup in Culling, Models, Variants, Report or the fitted_for signature. The one case that
+was sized wrong: a dispatch with NO fallback and a value under every threshold. The client then draws its missing
+model (a full cube); the plugin treated it as "no model" and gave it the smallest box, so it was culled while the
+cube was on screen. Since 1.4.0 that counts as a full cube.
+
+
+Removing duplicate displays (/tsentity removeclone)
+---------------------------------------------------
+/tsentity removeclone [radius] [confirm]   item and block displays that are exact copies of another in the same place
+/tsentity removeclone undo                 puts the last removal back
+
+A prop pasted twice, a schematic placed over itself or an editor's leftover duplicate costs as much to draw as the
+prop itself and flickers against it. Within the radius (default 16, at most 128; only entities near you are looked
+at) two displays are clones when they are:
+  - in the same world at the same position (within 0.0001 block on each axis);
+  - posed the same: the same billboard and the same effective transform. For a fixed billboard that is the entity's
+    yaw and pitch together with its transformation (translation, rotations, scale), so a prop turned 90 degrees by
+    its yaw and the same prop turned 90 degrees by its left rotation count as the same. Compared within 0.0001;
+  - the same kind of display drawing the same thing: item displays a similar item (same type and components:
+    model, custom model data, tint...) in the same item display mode; block displays the same block state.
+The same prop anywhere else, or turned or scaled differently, is never a clone. Displays showing air (often anchors
+other entities ride on) and text displays are never touched.
+
+One display of each group stays: the first that carries passengers, else the one with the most scoreboard tags and
+other plugins' data on it, else the one with the lowest entity id (usually the one loaded first). A clone is only
+removed if it carries no passengers and no tag or data the kept one lacks; otherwise it is left alone and counted.
+
+Without "confirm" it reports the groups and how many would go, lists up to 10 of them, and marks them with particles
+for a few seconds (green: stays, red just above it: would be removed), with a clickable [Remove]. With "confirm" it
+removes them after saving every one whole (an entity snapshot: type, place, rotation, transformation, item or block,
+brightness, view range, shadow, glow colour, billboard, width and height, persistent data and scoreboard tags) and
+the entity it rode. Undo puts them back exactly as they were (loading their chunks if needed) without refitting or
+recolouring them, and puts riders back on their vehicle. The last removal is kept in memory and in
+plugins/TSEntity/removeclone-undo.txt, so undo also works after a restart; a new removal replaces it.
+
+Examples:
+  /tsentity removeclone              dry run, 16 blocks around you
+  /tsentity removeclone 48 confirm   remove the clones within 48 blocks
+  /tsentity removeclone undo         put the last removal back
+
+Culling boxes without a custom model: block displays and vanilla items (1.4.0)
+-------------------------------------------------------------------------------
+Automatic (new displays, and fitted ones whose look changes), and on request with the usual commands:
+/tsentity near [radius]   fit every item and block display around you
+/tsentity look            fit the item or block display you look at, show the numbers and draw its box
+/tsentity fit             the wand's selection and its passengers
+/tsentity cullrange       traces block displays and vanilla items from their real shape too
+
+Block displays draw their block from the entity's corner (0..1 in the display's own frame, then its transformation
+and yaw/pitch), not centred like an item. The box is worked out the same way as for item displays (the same margin,
+padding and square-box rules) from the block's shape, found once per block state and kept:
+  - slabs, stairs, doors, trapdoors, fences, walls, panes, gates, beds: Bukkit's collision shape, cut to the block
+    (a fence's collision is 1.5 high, its model 1; an open gate has none and gets the full block)
+  - carpets one pixel high, snow by its layers
+  - models that reach out of their block in the 26.3 client (standing signs, crops, coral fans, fire, campfires,
+    levers, repeaters, the piston head...): the two-block cube around the block
+  - blocks a pack redraws: with the pack's block state, every model it shows for that state as the cube around the
+    block's middle that holds them however the state turns them; with only the pack's models/block/<name>, the
+    vanilla shape plus that cube
+  - anything else: the full block (every other vanilla block model fits in its block)
+  - blocks the client draws in code or not at all (chests, banners, heads and skulls, shulker boxes, decorated pots,
+    air, fluids, barriers, light): left alone, as before
+Block displays are only sized, never moved: "shift" and "center" leave them where they are and say so.
+
+Item displays showing a plain vanilla item (no pack has its item definition, it shows a minecraft: model and it has
+no custom model data) are fitted in modes NONE and FIXED to a stand-in for what vanilla can draw: its block (for
+block items) through vanilla block/block's transform, and a flat 16x16 sprite through item/generated's. Items vanilla
+draws bigger (shields, tridents, beds, banners, spyglasses, decorated pots, conduits, some heads) and other modes
+(gui, ground, head, hands) are left alone. If a pack redraws the item's vanilla model, only mode NONE is fitted.
+
+Nothing that was already fitted changes: item displays with a pack model are measured exactly as before (a test
+checks the boxes bit for bit).
+
+Options (config.yml): fit-block-displays (default true), fit-vanilla-items (default true). Off: those displays are
+left as before 1.4.0.
+
+Examples:
+  /tsentity near 16           fit everything within 16 blocks, block displays included
+  /tsentity look              look at a block display: "minecraft:oak_stairs: width 1.00, height 0.50", its
+                              block state and shape, and its box in particles
+
+
+Exporting a build as a Blockbench model (/tsentity export, 1.5.0)
+-------------------------------------------------------------------
+/tsentity export [name] [radius]   a build made of block and item displays becomes ONE Java block model (.json)
+
+Which displays, in this order:
+  1. the wand's selection, if you have one: the selected display and its whole stack (what it rides on and every
+     rider), as /tsentity fit takes it. A radius is ignored then; /tsentity cancel clears the selection.
+  2. with a radius: every block and item display within that many blocks of you (at most 64).
+  3. otherwise: the build you look at, i.e. the display in your line of sight (within 12 blocks) and every display
+     joined to it (each within 1.6 blocks of another, counted from the middle of what it draws; up to 4000).
+Text displays are never exported.
+
+The name is optional: without one the export is called build_YYYYMMDD_HHMMSS. Names are lower-cased and anything but
+a-z, 0-9 and _ becomes _. A lone number is the radius: "/tsentity export 8" exports everything within 8 blocks under a
+dated name. The same name again writes over the earlier export. Tab completion offers earlier exports' names and some
+radii. Needs the permission tsentity.export (ops have it); the other /tsentity tools need tsentity.admin.
+
+Every display is drawn the way the game draws it: a block display's block state model (with its x/y turn), an item
+display's item definition model with its display context (fixed, head, gui...), the entity's yaw/pitch and its
+transformation (translation, rotations, scale). Each cube of each model becomes one element of the export, with any
+angle as a rotation (Minecraft 26.x models take x, y and z angles, so nothing has to snap to 22.5 degrees). Faces keep
+their texture, UV and rotation. Colours are baked in: a face the game tints (custom model data colours, dyed items,
+grass, leaves, water: vanilla's plains colours) gets a tinted copy of its texture instead. The model's elements must
+lie within -16..32, so a build bigger than 3 blocks is scaled down to fit and the model's "display" scales it back up
+(up to 4x). Billboarded displays (which turn to face the viewer) are drawn as they are placed.
+
+Chat says how many displays and elements went in, how many textures were copied and tinted, and what couldn't be
+drawn and why: blocks the game draws in code (chests, banners, heads, shulker boxes), displays of air, and, without a
+client jar, vanilla blocks and items.
+
+What it writes, in plugins/TSEntity/exports/<name>/:
+  <name>.json                                       a copy of the model, to send or drop anywhere
+  assets/<namespace>/models/exported/<name>.json    the model
+  assets/<namespace>/items/exported/<name>.json     an item definition: in game it's item model <namespace>:exported/<name>
+  assets/<ns>/textures/...                          every texture it uses (from the packs or the client jar), and the
+                                                    tinted copies under assets/<namespace>/textures/exported/<name>/
+
+Opening it in Blockbench: File > Open Model and pick assets/<namespace>/models/exported/<name>.json (the one inside
+assets, so Blockbench finds the textures next to it). It opens as a Java Block/Item model. A texture shown as missing
+(purple and black) wasn't found in the packs or the client jar; chat lists those. To use the model in game, copy the
+assets folder into a resource pack and give a display or item the item model <namespace>:exported/<name>.
+
+Options (config.yml, under export:):
+  namespace: tsentity   the namespace the model, its item definition and the tinted textures go in.
+  client-jar: ""        the Minecraft client jar (minecraft-<version>-client.jar from your launcher's libraries or
+                        versions folder), or a folder with its assets unpacked. Models and textures are read from the
+                        packs first (the packs: list, in order, URL packs as their downloaded copy) and from this
+                        after, so vanilla blocks, vanilla parent models (block/cube_all...) and vanilla textures need
+                        it. Empty (default): the export still works with what the packs have; vanilla blocks and
+                        items, and pack models built on a vanilla parent that holds their cubes, are left out and
+                        listed, and vanilla textures aren't copied (Blockbench shows them as missing). The vanilla
+                        block/block and item/generated display settings are known without it.
+
+
+Building
+--------
+gradle build (Gradle 9, Java 25). The plugin jar is build/libs/TSEntity-<version>.jar; the tests run with the build.
 
 
 
 
-Important information and Notes from Nathan:
+
+Important information and notes from the developers:
 Display View Distance is based on a mix of the "Render Distance" and "Entity Distance" Settings. For this case, we will assume your Entity Distance is set to 100%. 
 
 A View Range of 1 starts at a distance of 64 blocks by default, and this number is static until it reaches beyond the threshold of 8 render distance.

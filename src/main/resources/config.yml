@@ -1,0 +1,71 @@
+# Resource packs to read models from, in priority order: a folder, a .zip, or a URL (downloaded in the background to
+# plugins/TSEntity/packs/ and read from there). The first pack that has a file wins. Empty by default: add your own,
+# for example
+#   - "plugins/TSEntity/pack.zip"
+#   - "https://example.com/your-pack.zip"
+packs: []
+# How often to download URL packs again, in minutes (0: only at start-up and /tsentity reload).
+pack-refresh-minutes: 30
+# Fit item and block displays when they're newly placed (summoned, Axiom, plugins). Displays that already exist and load in with
+# their chunk are left alone; /cull near fits those when asked.
+auto: true
+# Leave displays alone whose width/height someone already set by hand.
+keep-manual: false
+# Block displays (1.4.0): fit them too, from their block's shape: slabs, stairs, doors, fences and the like their own
+# shape, carpets and snow their height, blocks a pack redraws the cube that holds the pack's model, anything else the
+# full block. They're only sized, never moved. Blocks the client draws in code (chests, banners, heads, shulker boxes)
+# are left alone. Off: block displays are left as before 1.4.0.
+fit-block-displays: true
+# Item displays showing a plain vanilla item (no pack has its item definition, no custom model data), 1.4.0: fit them
+# to what vanilla draws (the block and/or a flat sprite through vanilla's own transforms), in item display modes none
+# and fixed. Off: left as before 1.4.0.
+fit-vanilla-items: true
+# Extra room around the model, in blocks (0: a 3-wide model gets exactly 2).
+margin: 0
+# Item displays draw their model centred on the entity, so half of it usually hangs below the entity's feet, where the
+# culling box (which only grows upward) can't reach. On: move such displays down by the overhang and lift the model by
+# the same amount (looks identical; the entity's position changes). Off: report it only (/cull ... shift does it once).
+shift-below: false
+# Sideways: the box is a square around the entity, so a model off to one side gets a box wider than itself. On: move
+# the entity to the model's middle and the model back (looks identical; the entity's x/z change). Off: report only
+# (/cull ... center does it once).
+shift-sideways: false
+# Displays made from item frames (/tsentity frames) are centred like that anyway, unless this is off: the entity moves
+# onto its model's middle and the model back by the same amount, so nothing moves on screen. Only done while the entity
+# stays in the frame's block (a display is lit by the block it stands in, as the frame was).
+center-frames: true
+# /tsentity frames: how a converted item frame's display draws its item.
+#   fixed (default): mode FIXED, the context the frame drew its item in, with the frame's own placement (position,
+#     facing, 45 degree steps, half size, distance from the wall). Exact for every model: the client applies each
+#     model's own frame transform (display.fixed: size, turn and offset) just as it did in the frame.
+#   none: mode NONE, with the model's frame transform read from the packs and multiplied into the transformation.
+#     Only done where the packs give that transform exactly; any other display stays fixed.
+frames-mode: fixed
+# Tidy converted frames: a model whose side towards its wall or floor is within 0.1 block of it is pulled onto it
+# (a model sunk a little into the floor ends up resting on it). Off: the display matches the frame exactly.
+# `/tsentity frames <radius> tidy confirm` tidies one run.
+frames-tidy: false
+# Models standing on tilted feet (rotated cubes as legs) may sink until each leg's highest bottom corner is on the
+# floor. Anything named seating or chair is included automatically; add others with /tsentity feet add.
+feet-models: []
+# Size every box as if the model were placed properly (the builders' rule): an off-centre model gets the width its own size
+# needs, centred; one sunk into the floor gets the height it needs with its bottom 0.5 below the entity. Off: size it
+# exactly where it sits now (wider for off-centre, cut short for sunk). Nothing is moved either way.
+assume-positioned: true
+# Models that keep their own offset: never centred or shifted, only their box is fitted. Add the one you're holding
+# with /cull ignore add; /cull ignore remove <model> (tab completes) takes it off.
+ignore-offset: []
+# /tsentity export [name] [radius] (1.5.0): a build of block and item displays as one Java block model (.json) for
+# Blockbench, written to plugins/TSEntity/exports/<name>/. It reads models and textures from the packs above (same
+# order), then from the Minecraft client jar below.
+export:
+  # Namespace of the exported model, its item definition and its tinted texture copies:
+  # assets/<namespace>/models/exported/<name>.json, shown in game as item model <namespace>:exported/<name>.
+  namespace: tsentity
+  # The Minecraft client jar (minecraft-<version>-client.jar from your launcher's libraries or versions folder), or a
+  # folder holding its assets/ unpacked: vanilla's block states, models and textures come from it. Empty (default):
+  # the export still works, but vanilla blocks and items, and pack models built on a vanilla parent that holds their
+  # cubes (block/cube_all and the like), are left out and listed in chat, and vanilla textures aren't copied (Blockbench
+  # shows them as missing). A relative path starts in the server's folder. For example
+  #   client-jar: "/path/to/minecraft-26.3-client.jar"
+  client-jar: ""

@@ -1,0 +1,14 @@
+build/
+.gradle/
+
+# Local build scripts (they hold machine-specific paths), the old Maven build and its output, and IDE files:
+# build with Gradle (gradle build, Java 25); the jar lands in build/libs.
+build.bat
+target/
+pom.xml
+.classpath
+.project
+.settings/
+.idea/
+*.iml
+.vscode/
