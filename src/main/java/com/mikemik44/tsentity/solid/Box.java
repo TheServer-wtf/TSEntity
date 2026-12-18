@@ -1,11 +1,11 @@
-package com.mikemik44.tsentity.settle;
+package com.mikemik44.tsentity.solid;
 
 import org.joml.Matrix4f;
 import org.joml.Vector3d;
 import org.joml.Vector3f;
 
 /**
- * A solid box for /tsentity settle: a parallelepiped in blocks, given by its centre and three half-edge vectors. A
+ * A solid box for /tsentity shift and settle: a parallelepiped in blocks, given by its centre and three half-edge vectors. A
  * block's collision box is the plain axis-aligned case; a model element turned by its own rotation, the display's
  * yaw/pitch and its transformation (which may also scale it unevenly) becomes any parallelepiped, so nothing here
  * assumes the edges are square to each other. Immutable and pure (no Bukkit), so it is unit tested directly.
@@ -174,7 +174,7 @@ public final class Box {
      * How deep two boxes overlap sideways: the smallest shadow overlap over the level separating axes only (those with
      * no vertical part, which moving straight up or down doesn't change), or +infinity when there is no level axis.
      * Positive and small: one is pressed a little into the side of the other, at every height (a prop pushed a pixel
-     * into a wall). Settle counts that as touching the wall, not as being sunk in it.
+     * into a wall). The sweep counts that as touching the wall, not as being sunk in it.
      */
     public static double sideDepth(Box p, Box q) {
         double best = Double.POSITIVE_INFINITY;
@@ -291,7 +291,7 @@ public final class Box {
         return l < 1e-15 ? new double[] {0, 0, 0} : scale(v, 1 / l);
     }
 
-    static double dot(double[] u, double[] v) {
+    public static double dot(double[] u, double[] v) {
         return u[0] * v[0] + u[1] * v[1] + u[2] * v[2];
     }
 

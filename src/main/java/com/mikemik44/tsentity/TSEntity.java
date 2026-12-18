@@ -38,6 +38,8 @@ import org.bukkit.util.Vector;
 
 import com.mikemik44.tsentity.culling.Culling;
 import com.mikemik44.tsentity.settle.Settle;
+import com.mikemik44.tsentity.shift.Shift;
+import com.mikemik44.tsentity.solid.Surroundings;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.md_5.bungee.api.chat.ClickEvent;
@@ -76,6 +78,7 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 	private ColorSlider colorSlider;
 	private TintClipboard tintClipboard;
 	private ModelExport modelExport;
+	private Shift shift;
 	private Settle settle;
 
 	/** Every /tsentity subcommand but export. */
@@ -103,7 +106,7 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 			List<String> all = new ArrayList<>();
 			if (admin) {
 				all.addAll(List.of("wand", "cancel", "confirm", "change", "deny", "next", "debug", "offset", "skip",
-						"frames", "variant", "cullrange", "fixcmd", "removeclone"));
+						"frames", "variant", "cullrange", "fixcmd", "removeclone", "shift"));
 				all.addAll(Culling.SUBCOMMANDS);
 			}
 			if (sender.hasPermission(EXPORT_PERMISSION)) {
@@ -116,9 +119,9 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 		}
 
 		if (args[0].equalsIgnoreCase("settle")) {
-			// words in any order: the mode, a radius, confirm; or undo / boxes on their own
+			// words in any order: a radius, confirm; or undo / boxes on their own (withphysics: accepted, changes nothing)
 			return sender.hasPermission(SETTLE_PERMISSION)
-					? filterTabs(args[args.length - 1], "withphysics", "confirm", "undo", "boxes", "8", "16", "32")
+					? filterTabs(args[args.length - 1], "confirm", "undo", "boxes", "8", "16", "32", "withphysics")
 					: Collections.emptyList();
 		}
 
@@ -133,6 +136,9 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 
 		if (Culling.SUBCOMMANDS.contains(args[0].toLowerCase(Locale.ROOT))) {
 			return culling.onTabComplete(sender, args);
+		}
+		if (args[0].equalsIgnoreCase("shift")) {
+			return args.length == 2 ? filterTabs(args[1], "up", "down", "center", "undo") : Collections.emptyList();
 		}
 		if (args[0].equalsIgnoreCase("variant")) {
 			if (args.length == 2) {
@@ -191,7 +197,9 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 		colorSlider = new ColorSlider(culling);
 		tintClipboard = new TintClipboard(this, colorSlider);
 		modelExport = new ModelExport(this, culling);
-		settle = new Settle(this, culling);
+		Surroundings surroundings = new Surroundings(this, culling);
+		shift = new Shift(this, culling, surroundings);
+		settle = new Settle(this, culling, surroundings);
 		getServer().getPluginManager().registerEvents(tintClipboard, this);
 		if (getCommand("tsentity") != null) {
 			getCommand("tsentity").setTabCompleter(this);
@@ -981,7 +989,7 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 							+ "- the build you look at (or every display within the radius) as one Blockbench .json model");
 				}
 				if (sender.hasPermission(SETTLE_PERMISSION)) {
-					sender.sendMessage(ChatColor.YELLOW + "/tsentity settle [withphysics] [radius] [confirm] | undo | boxes "
+					sender.sendMessage(ChatColor.YELLOW + "/tsentity settle [radius] [confirm] | undo | boxes "
 							+ ChatColor.GRAY + "- props in the air or sunk come to rest on what's under them");
 				}
 			} else {
@@ -1007,6 +1015,12 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 
 		if (export) {
 			modelExport.command(player, args, wandSelection(player));
+			return true;
+		}
+
+		if (args.length > 0 && args[0].equalsIgnoreCase("shift")) {
+			UUID sel = selectedEntities.get(player.getUniqueId());
+			shift.command(player, args, sel == null ? null : Bukkit.getEntity(sel));
 			return true;
 		}
 
@@ -1062,19 +1076,21 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 			player.sendMessage(ChatColor.YELLOW + "/tsentity variant " + ChatColor.GRAY + "- teach old -> remade model pairs, then convert old ones");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity fixcmd [radius] [confirm] | undo " + ChatColor.GRAY + "- put in-between custom_model_data on the threshold the client shows (9 with 5 and 10 -> 5)");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity removeclone [radius] [confirm] | undo " + ChatColor.GRAY + "- remove item and block displays that are exact copies of another in the same place");
+			player.sendMessage(ChatColor.GOLD + "Placing models (the entity stays, the model moves):");
+			player.sendMessage(ChatColor.YELLOW + "/tsentity shift [up|down|center] " + ChatColor.GRAY + "- the model of the display you selected or look at: down to its culling box bottom (or onto what's in the way), up out of the ground, or sideways onto its entity; no word: up or down, whichever it needs");
+			player.sendMessage(ChatColor.YELLOW + "/tsentity shift undo " + ChatColor.GRAY + "- put the last one back");
 			if (player.hasPermission(SETTLE_PERMISSION)) {
-				player.sendMessage(ChatColor.GOLD + "Settling:");
-				player.sendMessage(ChatColor.YELLOW + "/tsentity settle [withphysics] [radius] [confirm] | undo " + ChatColor.GRAY + "- props slightly in the air or sunk come to rest (the wand's selection, else everything within the radius); plain: straight down to the culling box bottom by the translation only; withphysics: onto what's under it, turned to lie on it");
-				player.sendMessage(ChatColor.YELLOW + "/tsentity settle boxes " + ChatColor.GRAY + "- draw the collision boxes settle uses for the selected or looked-at prop");
+				player.sendMessage(ChatColor.YELLOW + "/tsentity settle [radius] [confirm] | undo " + ChatColor.GRAY + "- props slightly in the air or sunk come to rest on what's under them, turned to lie on it (the wand's selection, else everything within the radius)");
+				player.sendMessage(ChatColor.YELLOW + "/tsentity settle boxes " + ChatColor.GRAY + "- draw the collision boxes shift and settle use for the selected or looked-at prop");
 			}
 			player.sendMessage(ChatColor.GOLD + "View range:");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity cullrange [radius] [confirm] " + ChatColor.GRAY + "- trace how far each display can be seen from and lower its range to that (only ranges of 1 or below, only ever lower)");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity cullrange undo " + ChatColor.GRAY + "- put the last ones back");
 			player.sendMessage(ChatColor.GOLD + "Culling:");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity fit " + ChatColor.GRAY + "- the wand's selection and its passengers");
-			player.sendMessage(ChatColor.YELLOW + "/tsentity look [shift] [center] " + ChatColor.GRAY + "- the display you look at");
+			player.sendMessage(ChatColor.YELLOW + "/tsentity look [shift] [center] " + ChatColor.GRAY + "- the display you look at (shift, center: move its entity, the model stays in place)");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity near [radius] [shift] [center]");
-			player.sendMessage(ChatColor.YELLOW + "/tsentity center | shift " + ChatColor.GRAY + "- move the one you look at");
+			player.sendMessage(ChatColor.YELLOW + "/tsentity center " + ChatColor.GRAY + "- the same as look center");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity ignore <add|remove|list>");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity report | reload");
 			if (player.hasPermission(EXPORT_PERMISSION)) {

@@ -11,27 +11,28 @@ import java.util.UUID;
 import org.joml.Quaterniond;
 import org.joml.Vector3d;
 
+import com.mikemik44.tsentity.solid.Box;
+import com.mikemik44.tsentity.solid.Rigid;
+import com.mikemik44.tsentity.solid.Sweep;
+import com.mikemik44.tsentity.solid.Sweep.Iv;
+import com.mikemik44.tsentity.solid.Sweep.Obstacle;
+
+import static com.mikemik44.tsentity.solid.Sweep.TOL;
+import static com.mikemik44.tsentity.solid.Sweep.fmt;
+import static com.mikemik44.tsentity.solid.Sweep.moved;
+import static com.mikemik44.tsentity.solid.Sweep.what;
+
 /**
  * The settle solve (pure: no Bukkit, so it runs off the main thread and is unit tested). One call works out where one
  * prop (a display and everything riding it) comes to rest; nothing ticks and nothing is simulated over time.
- *
- * <h2>The two modes</h2>
- * Both are decided in one place, {@link #solve}; everything else is shared.
- * <ul>
- *   <li><b>plain</b> ({@code /tsentity settle}): the model moves straight down to the bottom of its culling box, or
- *       less if a block or another prop is in the way (it stops on that and never goes through it). A model that
- *       already hangs below its culling box moves up to its bottom; one sunk into what is under it moves up out of it.
- *       Only the transformation's translation changes: the entity never moves, so its light and its block cell stay
- *       exactly as they were, and the model keeps its turn.</li>
- *   <li><b>withphysics</b> ({@code /tsentity settle withphysics}): the pose it would really come to rest in. It drops
- *       onto what is under it (up to max-drop), then turns to lie on it: a book on a sloped prop, a plank across two
- *       steps. The entity follows the model down where it can stay in its own block cell, so the culling box moves with
- *       the model; it never moves into another block cell (its light would change).</li>
- * </ul>
- * In both, the hard rule: no part of a settled model is below its culling box, whose bottom is {@code pad} (the
- * client's padding, Culling.PAD = 0.5) under the entity's position.
- *
- * <h2>Shared checks</h2>
+ * <p>
+ * It drops onto what is under it (up to max-drop), or rises out of what it is sunk into, then turns to lie on it: a book
+ * on a sloped prop, a plank across two steps. The entity follows the model down where it can stay in its own block cell,
+ * so the culling box moves with the model; it never moves into another block cell (its light would change).
+ * <p>
+ * The hard rule: no part of a settled model is below its culling box, whose bottom is {@code pad} (the client's padding,
+ * Culling.PAD = 0.5) under the entity's position.
+ * <p>
  * A prop that touches a wall or a ceiling and has nothing just under it ({@link #SNAP}) looks mounted (a wall lamp, a
  * shelf, a picture) and is left alone, as is one sunk deeper than max-lift into something (a model pushed into a wall
  * or floor on purpose).
@@ -41,28 +42,12 @@ public final class Solver {
     private Solver() {
     }
 
-    /** The two modes (see the class comment). */
-    public enum Mode {
-        PLAIN("plain"), PHYSICS("withphysics");
-
-        public final String word;
-
-        Mode(String word) {
-            this.word = word;
-        }
-    }
-
     /**
      * The limits: how far a model may drop and rise, how far it may turn (degrees), and the culling box's padding
      * below the entity (its bottom is the entity's y minus this).
      */
     public record Settings(double maxDrop, double maxLift, double maxTilt, double pad) {}
 
-    /** Something a prop can rest on: a block's collision box, or another prop's box. */
-    public record Obstacle(Box box, boolean prop) {}
-
-    /** Overlaps up to this deep (blocks) count as touching. */
-    static final double TOL = 1e-4;
     /** How close (blocks) a wall or ceiling must be to count as touched. */
     static final double GAP = 1 / 32.0;
     /** A prop with something this close under it (blocks) is a floor prop even if it touches a wall. */
@@ -75,11 +60,6 @@ public final class Solver {
     static final double BASE_BAND = 1 / 16.0;
     /** The most support points the slope fit looks at (it tries every three of them). */
     static final int MAX_POINTS = 48;
-    /**
-     * A prop pressed into the side of a block or prop by up to this much (blocks) only touches it, at every height:
-     * builders push props a pixel into walls. Deeper counts as being sunk in it.
-     */
-    static final double SIDE = 1 / 16.0;
     /** After turning, how far it may still drop onto what it rests on. */
     static final double CORRECT = 0.25;
     /** The turn is checked every this many degrees for passing through something deeper than PATH_DEPTH. */
@@ -147,9 +127,9 @@ public final class Solver {
     public enum Status { MOVE, RESTING, SKIP }
 
     /**
-     * What settle does to one prop. For MOVE: the model's motion, how far the entity moves up (negative: down; always
-     * 0 in plain mode), how far its lowest point moves (negative: down), the turn in degrees, what it ends up on, the new
-     * transformation of each member (null: unchanged), how far each member's model moves at most, and its boxes after.
+     * What settle does to one prop. For MOVE: the model's motion, how far the entity moves up (negative: down), how far
+     * its lowest point moves (negative: down), the turn in degrees, what it ends up on, the new transformation of each
+     * member (null: unchanged), how far each member's model moves at most, and its boxes after.
      * {@code note}: a remark for the listing (e.g. why it wasn't turned). For SKIP: {@code note} says why.
      */
     public record Plan(Status status, String note, Rigid motion, double entityDy, double drop, double tilt, String restsOn,
@@ -166,43 +146,15 @@ public final class Solver {
 
     // the solve ------------------------------------------------------------------------------------------------------
 
-    /**
-     * Where this prop comes to rest among these obstacles. THE MODE SPLIT is here, and only here: the shared checks
-     * first, then plain or withphysics.
-     */
-    public static Plan solve(Body b, List<Obstacle> obs, Settings s, Mode mode) {
+    /** Where this prop comes to rest among these obstacles (see the class comment). */
+    public static Plan solve(Body b, List<Obstacle> obs, Settings s) {
         List<Box> body = b.boxes();
         if (body.isEmpty()) return Plan.skip("nothing solid to settle");
-        List<Iv> ivs = intervals(body, obs);
+        List<Iv> ivs = Sweep.intervals(body, 0, obs);
         String mounted = mounted(body, obs, ivs, s);
         if (mounted != null) return Plan.skip(mounted);
-        return switch (mode) {
-            // plain: straight down (or up) by the translation only, never below the culling box, entity untouched
-            case PLAIN -> plain(b, body, ivs, s);
-            // withphysics: drop, then turn onto the slope; the entity may follow within its block cell
-            case PHYSICS -> physics(b, body, obs, ivs, s);
-        };
-    }
-
-    /** Plain mode (see the class comment). */
-    static Plan plain(Body b, List<Box> body, List<Iv> ivs, Settings s) {
-        // the culling box rule with the entity where it is: every model's lowest point stays at or above y - pad
-        double floor = Double.NEGATIVE_INFINITY;
-        for (Member m : b.members) {
-            if (m.corners.length > 0) floor = Math.max(floor, -s.pad() - lowestLocal(m.corners));
-        }
-        if (floor == Double.NEGATIVE_INFINITY) return Plan.skip("its model's shape isn't known");
-        Vert v = vertical(ivs, floor, s.maxDrop(), s.maxLift());
+        Vert v = vertical(ivs, s.maxDrop(), s.maxLift());
         if (v.fail != null) return Plan.skip(v.fail);
-        String on = v.supported ? "onto " + what(v.on) : "to its culling box bottom";
-        return finish(b, body, Rigid.translation(0, v.dy, 0), 0, 0, on, null, s, Mode.PLAIN);
-    }
-
-    /** Withphysics mode (see the class comment). */
-    static Plan physics(Body b, List<Box> body, List<Obstacle> obs, List<Iv> ivs, Settings s) {
-        Vert v = vertical(ivs, Double.NEGATIVE_INFINITY, s.maxDrop(), s.maxLift());
-        if (v.fail != null) return Plan.skip(v.fail);
-        if (!v.supported) return Plan.skip("nothing under it within max-drop " + fmt(s.maxDrop()));
         Rigid motion = Rigid.translation(0, v.dy, 0);
         String on = "onto " + what(v.on), note = null;
         double tilt = 0;
@@ -222,7 +174,7 @@ public final class Solver {
         }
         Ent e = entity(b, motion, s);
         if (e.fail != null) return Plan.skip(e.fail);
-        return finish(b, body, motion, e.dy, tilt, on, note, s, Mode.PHYSICS);
+        return finish(b, body, motion, e.dy, tilt, on, note, s);
     }
 
     /**
@@ -235,7 +187,7 @@ public final class Solver {
      * @param props   every display's current boxes, by id (updated as props move)
      */
     public static List<Plan> solveAll(List<Body> bodies, List<List<Obstacle>> statics, List<List<UUID>> near,
-                                      Map<UUID, List<Box>> props, Settings s, Mode mode) {
+                                      Map<UUID, List<Box>> props, Settings s) {
         Integer[] order = new Integer[bodies.size()];
         double[] low = new double[bodies.size()];
         for (int i = 0; i < order.length; i++) {
@@ -252,7 +204,7 @@ public final class Solver {
                 List<Box> bs = props.get(id);
                 if (bs != null) for (Box x : bs) obs.add(new Obstacle(x, true));
             }
-            Plan p = solve(b, obs, s, mode);
+            Plan p = solve(b, obs, s);
             plans[i] = p;
             if (p.status() == Status.MOVE) {
                 for (Member m : b.members) props.computeIfPresent(m.id, (k, bs) -> moved(bs, p.motion()));
@@ -263,93 +215,36 @@ public final class Solver {
 
     // shared pieces --------------------------------------------------------------------------------------------------
 
-    /** One body box against one obstacle: the open interval of heights (dy) at which they overlap. */
-    record Iv(double lo, double hi, Obstacle o) {}
+    /** The result of moving straight up or down: the move (dy) and what it ends resting on, or why it can't. */
+    record Vert(double dy, Obstacle on, String fail) {}
 
     /**
-     * Every body box against every obstacle it could meet moving straight up or down. One it is only pressed into
-     * sideways (by at most {@link #SIDE}, see {@link #pressed}) is beside it, not in its way.
+     * Move a body straight up or down to rest: if it overlaps something now, up until it no longer does (at most
+     * {@code maxUp}), then down to the first thing under it (at most {@code maxDown}). The move is swept, so it never
+     * passes through anything.
      */
-    static List<Iv> intervals(List<Box> body, List<Obstacle> obs) {
-        List<Iv> out = new ArrayList<>();
-        for (Box b : body) {
-            double[] bb = b.bounds();
-            for (Obstacle o : obs) {
-                double[] ob = o.box().bounds();
-                // apart on x or z: no height brings them together
-                if (ob[0] >= bb[3] || ob[3] <= bb[0] || ob[2] >= bb[5] || ob[5] <= bb[2]) continue;
-                // exact contact (no tolerance): it comes to rest touching, not a hair into, what it lands on
-                double[] iv = Box.interval(b, o.box(), 0);
-                if (iv != null && !pressed(b, o.box())) out.add(new Iv(iv[0], iv[1], o));
-            }
-        }
-        return out;
-    }
-
-    /** True if the body box is pressed into the side of the obstacle by a little (at most SIDE) at every height. */
-    static boolean pressed(Box b, Box o) {
-        double side = Box.sideDepth(b, o);
-        return side > 0 && side <= SIDE;
-    }
-
-    /**
-     * The result of moving straight up or down: the move (dy), whether it ends resting on something (and what), or why
-     * it can't.
-     */
-    record Vert(double dy, boolean supported, Obstacle on, String fail) {}
-
-    /**
-     * Move a body straight up or down to rest (pure interval maths over {@link #intervals}):
-     * <ol>
-     *   <li>if it overlaps something now (sunk in), up until it no longer does (at most {@code maxUp});</li>
-     *   <li>then down to the first thing under it ({@code down}), but not below {@code floor} (plain mode: its culling
-     *       box bottom); if {@code floor} is above where it is (a model below its culling box), up to it, provided
-     *       nothing is in the way;</li>
-     *   <li>never more than {@code maxDown} down.</li>
-     * </ol>
-     * The vertical move is swept, so it never passes through anything.
-     */
-    static Vert vertical(List<Iv> ivs, double floor, double maxDown, double maxUp) {
+    static Vert vertical(List<Iv> ivs, double maxDown, double maxUp) {
         double d = 0;
         Obstacle sunkIn = null;
         for (boolean again = true; again; ) {
             again = false;
             for (Iv iv : ivs) {
-                if (iv.lo < d - EPS && d < iv.hi - EPS) {
-                    d = iv.hi;
-                    sunkIn = iv.o;
+                if (iv.at(d)) {
+                    d = iv.hi();
+                    sunkIn = iv.o();
                     again = true;
                 }
             }
         }
         if (d > maxUp + EPS) {
-            return new Vert(0, false, null, "sunk " + fmt(d) + " into " + what(sunkIn) + ", more than max-lift " + fmt(maxUp));
+            return new Vert(0, null, "sunk " + fmt(d) + " into " + what(sunkIn) + ", more than max-lift " + fmt(maxUp));
         }
-        double down = Double.NEGATIVE_INFINITY;
-        Obstacle on = null;
-        for (Iv iv : ivs) {
-            if (iv.hi <= d + EPS && iv.hi > down) {
-                down = iv.hi;
-                on = iv.o;
-            }
+        Sweep.Contact c = Sweep.under(ivs, d);
+        if (c == null) return new Vert(0, null, "nothing under it within max-drop " + fmt(maxDown));
+        if (c.dy() < -maxDown - EPS) {
+            return new Vert(0, null, "would drop " + fmt(-c.dy()) + ", more than max-drop " + fmt(maxDown));
         }
-        double rest = Math.max(down, floor);
-        if (rest > d + EPS) {
-            if (rest > maxUp + EPS) {
-                return new Vert(0, false, null, "hangs " + fmt(rest) + " below its culling box, more than max-lift " + fmt(maxUp));
-            }
-            for (Iv iv : ivs) {
-                if (iv.lo < rest - EPS && iv.hi > d + EPS) {
-                    return new Vert(0, false, null, "can't rise to its culling box bottom: " + what(iv.o) + " is in the way");
-                }
-            }
-        }
-        if (rest < -maxDown - EPS) {
-            return new Vert(0, false, null, rest == Double.NEGATIVE_INFINITY ? "nothing under it within max-drop " + fmt(maxDown)
-                    : "would drop " + fmt(-rest) + ", more than max-drop " + fmt(maxDown));
-        }
-        boolean supported = down > Double.NEGATIVE_INFINITY && rest <= down + EPS;
-        return new Vert(rest, supported, supported ? on : null, null);
+        return new Vert(c.dy(), c.on(), null);
     }
 
     /**
@@ -370,7 +265,7 @@ public final class Solver {
                 double[] iv = Box.interval(b, o.box(), TOL);
                 // beside it (no height overlaps, or pressed a little into its side), or a block above it (a ceiling; a
                 // prop above is one resting on it, as things on a table)
-                if (iv == null || pressed(b, o.box()) || (iv[0] >= -TOL && !o.prop())) {
+                if (iv == null || Sweep.pressed(b, o.box()) || (iv[0] >= -TOL && !o.prop())) {
                     touches = true;
                     break;
                 }
@@ -379,13 +274,13 @@ public final class Solver {
         }
         if (!touches) return null;
         for (Iv iv : ivs) {
-            if (iv.lo < -TOL && iv.hi >= -SNAP && iv.hi <= s.maxLift() + EPS) return null;   // a floor prop by a wall
+            if (iv.lo() < -TOL && iv.hi() >= -SNAP && iv.hi() <= s.maxLift() + EPS) return null;   // a floor prop by a wall
         }
         return "touches a wall or ceiling with nothing just under it (looks mounted)";
     }
 
     /** What settle does once the motion is known: the new transformations, the checks on the result. */
-    static Plan finish(Body b, List<Box> body, Rigid w, double e, double tilt, String on, String note, Settings s, Mode mode) {
+    static Plan finish(Body b, List<Box> body, Rigid w, double e, double tilt, String on, String note, Settings s) {
         List<float[]> ts = new ArrayList<>();
         double[] moved = new double[b.members.size()];
         double most = 0;
@@ -409,12 +304,11 @@ public final class Solver {
                     t[1] += (float) (w.move().y - e);
                     ts.add(t);
                 } else {
-                    return Plan.skip("a part of it turns to face the viewer (billboard), so only an entity move can move it"
-                            + (mode == Mode.PLAIN ? "; plain settle never moves the entity" : ""));
+                    return Plan.skip("a part of it turns to face the viewer (billboard), so only an entity move can move it");
                 }
                 continue;
             }
-            ts.add(rebase(m, w, e));
+            ts.add(w.rebase(m.x, m.y, m.z, m.yaw, m.pitch, m.transformation, e));
         }
         if (most < MIN_MOVE && Math.abs(e) < MIN_MOVE && w.degrees() < MIN_TILT / 10) return Plan.resting();
         // the hard rule, checked on the result: no model below its (possibly moved) culling box
@@ -432,7 +326,7 @@ public final class Solver {
         return new Plan(Status.MOVE, note, w, e, now - before, tilt, on, ts, moved, after);
     }
 
-    // withphysics: the turn ------------------------------------------------------------------------------------------
+    // the turn -------------------------------------------------------------------------------------------------------
 
     /** The turn found by {@link #tilt}: null motion when it stays level; fail when the prop can't settle. */
     record Tilted(Rigid motion, double degrees, String on, String fail) {}
@@ -505,11 +399,11 @@ public final class Solver {
         }
         // touch exactly: lift out of a small overlap, or drop the last bit onto what it rests on
         List<Box> turned = moved(dropped, w);
-        Vert v = vertical(intervals(turned, obs), Double.NEGATIVE_INFINITY, CORRECT, s.maxLift());
+        Vert v = vertical(Sweep.intervals(turned, 0, obs), CORRECT, s.maxLift());
         if (v.fail != null && v.fail.startsWith("sunk")) {
             return new Tilted(null, 0, null, "turning it onto the slope would push it into something");
         }
-        if (v.fail != null || !v.supported) {
+        if (v.fail != null) {
             return new Tilted(null, 0, null, "couldn't work out how it lies on the slope (nothing under it once turned)");
         }
         w = w.thenUp(v.dy);
@@ -692,13 +586,13 @@ public final class Solver {
         return new double[] {vx / v, vy / v, vz / v};
     }
 
-    // withphysics: the entity ----------------------------------------------------------------------------------------
+    // the entity -----------------------------------------------------------------------------------------------------
 
     /** How far the entity moves up (negative: down), or why the prop can't settle. */
     record Ent(double dy, String fail) {}
 
     /**
-     * Where the entity goes in withphysics mode. It follows the model straight down (how far the point at the entity
+     * Where the entity goes. It follows the model straight down (how far the point at the entity
      * moves), so the culling box moves with the model and the light is still taken from the same spot of it; but:
      * <ul>
      *   <li>never into another block cell: at most down to the bottom of its cell, never up past its top (it stays put
@@ -731,40 +625,6 @@ public final class Solver {
     }
 
     // helpers --------------------------------------------------------------------------------------------------------
-
-    /**
-     * A member's new transformation after the model's world motion w with its entity moved up by e (pure maths):
-     * the client draws the model at entity + Y·T(t)·L·S·R (Y the yaw/pitch turn, Culling.displayMatrix). We want
-     * entity' + Y·T(t')·L'·S·R to be w applied to the old. With w(x) = Rot·(x - pivot) + pivot + move, entity' =
-     * entity + e·y, and b = w(entity) - entity - e·y: Q = Y⁻¹·Rot·Y, t' = Y⁻¹·b + Q·t, L' = Q·L; scale and right
-     * rotation stay.
-     */
-    static float[] rebase(Member m, Rigid w, double e) {
-        float[] t = m.transformation;
-        Quaterniond y = new Quaterniond().rotationY(Math.toRadians(-m.yaw)).rotateX(Math.toRadians(m.pitch));
-        Quaterniond yi = new Quaterniond(y).conjugate();
-        Vector3d p = new Vector3d(m.x, m.y, m.z);
-        Vector3d bvec = w.apply(p).sub(p).sub(0, e, 0);
-        Quaterniond q = new Quaterniond(yi).mul(w.rot()).mul(y);
-        Vector3d tr = q.transform(new Vector3d(t[0], t[1], t[2])).add(yi.transform(bvec));
-        Quaterniond l = new Quaterniond(q).mul(new Quaterniond(t[3], t[4], t[5], t[6])).normalize();
-        float[] out = t.clone();
-        out[0] = (float) tr.x;
-        out[1] = (float) tr.y;
-        out[2] = (float) tr.z;
-        out[3] = (float) l.x;
-        out[4] = (float) l.y;
-        out[5] = (float) l.z;
-        out[6] = (float) l.w;
-        return out;
-    }
-
-    /** The lowest of corners given as offsets (x y z triples): its y. */
-    static double lowestLocal(float[] corners) {
-        double low = Double.MAX_VALUE;
-        for (int i = 1; i < corners.length; i += 3) low = Math.min(low, corners[i]);
-        return low;
-    }
 
     /** A member's lowest model point in the world after w. */
     static double lowestAfter(Member m, Rigid w) {
@@ -802,19 +662,5 @@ public final class Solver {
             }
         }
         return most;
-    }
-
-    static List<Box> moved(List<Box> boxes, Rigid w) {
-        List<Box> out = new ArrayList<>(boxes.size());
-        for (Box b : boxes) out.add(b.moved(w));
-        return out;
-    }
-
-    static String what(Obstacle o) {
-        return o == null ? "something" : o.prop() ? "another prop" : "a block";
-    }
-
-    static String fmt(double d) {
-        return String.format(Locale.ROOT, "%.2f", d);
     }
 }

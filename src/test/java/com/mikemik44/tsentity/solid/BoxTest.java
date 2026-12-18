@@ -1,4 +1,4 @@
-package com.mikemik44.tsentity.settle;
+package com.mikemik44.tsentity.solid;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

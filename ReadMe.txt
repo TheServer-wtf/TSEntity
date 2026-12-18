@@ -158,7 +158,8 @@ padding and square-box rules) from the block's shape, found once per block state
   - anything else: the full block (every other vanilla block model fits in its block)
   - blocks the client draws in code or not at all (chests, banners, heads and skulls, shulker boxes, decorated pots,
     air, fluids, barriers, light): left alone, as before
-Block displays are only sized, never moved: "shift" and "center" leave them where they are and say so.
+These commands only size block displays, never move them: "look shift" and "center" leave them where they are and say
+so. /tsentity shift (below) moves the model of one whose block is listed under collision.block-displays.
 
 Item displays showing a plain vanilla item (no pack has its item definition, it shows a minecraft: model and it has
 no custom model data) are fitted in modes NONE and FIXED to a stand-in for what vanilla can draw: its block (for
@@ -232,11 +233,54 @@ Options (config.yml, under export:):
                         block/block and item/generated display settings are known without it.
 
 
+Moving a model into place (/tsentity shift, 1.6.0)
+--------------------------------------------------
+/tsentity shift down     the model floats too high: down to the bottom of its culling box, or onto what's in the way
+/tsentity shift up       the model is in the ground or hangs below its culling box: up until it is neither
+/tsentity shift center   sideways onto its entity; the height stays
+/tsentity shift          up or down by itself, whichever the model needs
+/tsentity shift undo     puts the last shift back
+
+It takes the display selected with the wand, else the one you look at (within 8 blocks), and moves it at once. Only the
+MODEL moves (the transformation's translation). The entity stays where it is, and with it the light, the block it
+stands in and anything riding it. Needs tsentity.admin.
+
+"/tsentity look shift" and "/tsentity near shift" (and the shift-below / shift-sideways options) do the opposite, as
+before: they move the ENTITY under the model and the model back, so nothing moves on screen. Until 1.6.0 "/tsentity
+shift" was short for "/tsentity look shift".
+
+The bottom of the culling box is 0.5 under the entity (the padding the client adds, Culling.PAD).
+  - down: straight down until the model's lowest point is on the box bottom, however far that is. A block or another prop
+    on the way stops it: it rests on that. What lies under the box bottom is never looked for. It never raises a model.
+  - up: straight up out of the blocks (or the prop) its underside is in, and at least to the box bottom. It never
+    lowers one. A block above that it would run into, or more than 4 blocks of ground to get out of: left alone.
+      * A wall isn't ground: a model pushed up to 0.25 block into a wall beside it isn't lifted onto the wall.
+      * A prop it is more than 0.5 deep in isn't ground either (a chair pushed under a table).
+      * Models on tilted feet (seating, chair, or on the feet-models list) may stand with their leaning legs' lowest
+        corners in the floor, as /tsentity frames tidy stands them.
+      * A model that stands on a floor more than 0.5 under its entity hangs below its culling box, so it is raised off
+        that floor. Move the entity down instead (/tsentity look shift) when the model is where it should be.
+  - center: the middle of the model, seen from above, onto the entity.
+  - no word: up when up has something to fix, else down.
+When there is nothing to move it says why.
+
+Left alone, with the reason: tilted displays (a pitch), displays riding another entity, models on the ignore list, block
+displays whose block isn't listed under collision.block-displays, displays that turn to face the viewer (billboard),
+text displays, and models no pack has. After a move the culling box is fitted again and drawn for a few seconds, and a
+view range below 1 grows by the blocks moved / 64 (a range of 1 is 64 blocks; never past 1), so one lowered by the wand
+or /tsentity cullrange still reaches as far from the model as before.
+
+Undo is the server's last shift (not per player), kept in memory and in plugins/TSEntity/shift-undo.txt so it works
+after a restart; a new shift replaces it. A display edited since is left as it is.
+
+
 Settling props onto what's under them (/tsentity settle, 1.6.0)
 ----------------------------------------------------------------
-/tsentity settle [withphysics] [radius] [confirm]   props in the air or sunk come to rest (words in any order)
-/tsentity settle undo                              puts the last settle back
-/tsentity settle boxes                             draws the collision boxes settle uses for one prop
+/tsentity settle [radius] [confirm]   props in the air or sunk come to rest on what's under them
+/tsentity settle undo                 puts the last settle back
+/tsentity settle boxes                draws the collision boxes shift and settle use for one prop
+
+"/tsentity settle withphysics" is the same command; the word changes nothing.
 
 Permission: tsentity.settle (default op; tsentity.admin includes it). Builders only: ordinary players can't run it.
 
@@ -244,82 +288,69 @@ Which props: with a radius, every prop within it around you (at most 64). Withou
 wand (its whole stack), else every prop within settle.radius (default 8). At most settle.max-props (default 200),
 the nearest first. A prop is a display at the base of a stack and every display riding it, moved as one.
   - Item displays with a known model (a pack model, or a vanilla stand-in) take part.
-  - Block displays take part only when listed under settle.block-displays (a block display is lit by the block it
+  - Block displays take part only when listed under collision.block-displays (a block display is lit by the block it
     is in, and usually sits on the grid on purpose). Without it a block display (and its stack) is left alone.
   - Text displays only ride along.
   - Left alone, with the reason in the listing: displays made from item frames, models on the ignore-offset list,
     item or block displays turned to face the viewer (billboard), props riding a mob or other entity, props more than
     8 blocks across, props that reach into chunks that aren't loaded.
 
-The two modes:
-  - Plain (/tsentity settle): each model moves straight down to the bottom of its culling box (0.5 under the
-    entity), or less if a block or another prop is in the way: it stops on that and never goes through it, and
-    what's below the culling box bottom is never looked for. A model already hanging below its culling box moves
-    up to the box bottom; one sunk into what's under it moves up out of it. Only the transformation's translation
-    changes: the model keeps its turn, and the entity never moves, so the light still comes from the entity's
-    original spot (the dry run says so) and it stays in its block.
-  - withphysics (/tsentity settle withphysics): the pose it would really rest in. It drops onto what is under it
-    (up to max-drop) and turns to lie on it: a book on a sloped prop, a plank across two steps (it tips about the
-    edge it rests on until a second support holds it, as a rigid body does). Steeper than max-tilt, or with its
-    middle over nothing (it would tip off), it is left alone. The turn goes into the transformation (translation and
-    left rotation). The entity follows the model down inside its own block (a teleport), so the culling box moves
-    with the model; it never moves into another block, where its light would change. If the model would then still
-    be below its culling box, the prop is left alone and the listing says it would need the entity in another block.
-    A prop with a part that turns to face the viewer (a text label riding it) settles straight down but isn't turned.
-  A text label riding a prop follows a straight move when it turns about the vertical only (billboard vertical) or
-  is fixed; one that turns to face the viewer every way (billboard center) can only follow an entity move, so in plain
-  mode that prop is left alone (the listing says so).
-In both: no model ever ends up below its culling box. The box bottom is the entity's y minus the padding the client
-adds (Culling.PAD, 0.5). A prop touching a wall or a block above it with nothing within 0.25 under it looks mounted
-(a shelf, a wall lamp, a picture) and is left alone; a prop pressed up to 1/16 block into a wall only touches it.
-Barriers are ignored (settle.ignore-blocks): props settle through them onto what's below.
+Each prop goes where it would really rest. It drops onto what is under it (up to max-drop), or rises out of what it is
+sunk into (up to max-lift), and turns to lie on it: a book on a sloped prop, a plank across two steps (it tips about the
+edge it rests on until a second support holds it, as a rigid body does). Steeper than max-tilt, or with its middle over
+nothing (it would tip off), it is left alone. The turn goes into the transformation (translation and left rotation). The
+entity follows the model down inside its own block (a teleport), so the culling box moves with the model; it never moves
+into another block, where its light would change. No model ever ends up below its culling box: if that would take the
+entity into another block, the prop is left alone and the listing says so. A prop with a part that turns to face the
+viewer (a text label riding it) settles straight down but isn't turned. A prop touching a wall or a block above it with
+nothing within 0.25 under it looks mounted (a shelf, a wall lamp, a picture) and is left alone; a prop pressed up to 1/16
+block into a wall only touches it.
 
 Without "confirm" it lists what would move (how far, onto what, turned, entity moved), up to 10 props, and what is
 left alone and why, and marks them for a few seconds: yellow on props that would move, green outlines where they end
 up, red on props left alone. [Apply] runs it again with confirm (around where you stand then). With "confirm" it
-moves them, fits each moved display's culling box again as a newly placed display is fitted (without the optional
-shift-below / shift-sideways moves), and grows a view range below 1 by how far the model moved (in 64ths of a
-block, never past 1), so a range lowered by the wand or /tsentity cullrange still reaches as far as before. A display
-changed between the run's reading and the move is left alone.
+moves them and, as shift does, fits each moved display's culling box again and grows view ranges below 1. A display
+changed between the run's reading and the move is left alone. Undo works as shift's, with its own file
+(plugins/TSEntity/settle-undo.txt); displays that aren't loaded stay in it for a later undo.
 
-Undo, as removeclone's: the server's last settle (not per player), in memory and in plugins/TSEntity/settle-undo.txt
-so it works after a restart; a new settle replaces it. It puts back each display's position, transformation, culling
-box size, view range and fitted-for record, and leaves alone a display edited since. Displays that aren't loaded stay
-in the undo list for a later undo.
-
-/tsentity settle boxes (the wand's selection, else the display you look at) draws settle's collision boxes in green
-and the bottom of each display's culling box in blue, and says how many boxes each display has and how far its
-lowest model point is above (or below) its culling box bottom.
-
-Collision boxes: from the same model data the culling fit reads. A model with at most settle.max-boxes elements
-(default 6) uses each element exactly (turned elements stay turned); a bigger one is merged into that many boxes,
-each holding the elements it stands for, so a merged prop can rest a little high, never sunk. Exact elements are
-cheap (a few thousand box tests per prop), so raising max-boxes to 12 or 16 is fine for detailed props. Block
-collision boxes are the blocks' own, cut to their block (a fence counts as 1 high, as it looks).
-
-Cost: nothing while idle (nothing ticks). A run reads only the props near you (or the selection) and the blocks
-around each, never a whole world, and never loads chunks; the solving runs off the main thread, and the moves are
-applied back on it.
-
-Options (config.yml, section settle):
-  radius: 8             radius without one given and nothing selected (at most 64)
-  max-props: 200        props per run, the nearest first
-  max-drop: 2.0         how far a model may move down (blocks)
-  max-lift: 0.5         how far it may move up: out of what it's sunk in, or up to its culling box bottom
-  max-tilt: 30          withphysics: the steepest slope it turns to lie on (degrees)
-  max-boxes: 6          collision boxes per display (see above)
-  block-displays: []    block ids that take part (minecraft:oak_slab ...), or "*" for all
-  ignore-blocks:        blocks props never rest on
-    - minecraft:barrier
+/tsentity settle boxes (the wand's selection, else the display you look at) draws the collision boxes in green and the
+bottom of each display's culling box in blue, and says how many boxes each display has and how far its lowest model
+point is above (or below) its culling box bottom.
 
 Examples:
-  /tsentity settle                        dry run: the wand's selection, else 8 blocks around you
-  /tsentity settle 16 confirm             settle every prop within 16 blocks
-  /tsentity settle withphysics 8 confirm  the same with tilting onto slopes, 8 blocks
-  /tsentity settle undo                   put the last settle back
+  /tsentity settle                  dry run: the wand's selection, else 8 blocks around you
+  /tsentity settle 16 confirm       settle every prop within 16 blocks
+  /tsentity settle undo             put the last settle back
 
-The maths, and its tests: src/main/java/com/mikemik44/tsentity/settle (Box: the separating axis test and the
-vertical sweep; Shapes: the boxes; Solver: both modes, in one place). The design: docs/physics-plan.md.
+
+How shift and settle see shapes (1.6.0)
+---------------------------------------
+A display's collision boxes come from the same model data the culling fit reads. A model with at most
+collision.max-boxes elements (default 6) uses each element exactly (turned elements stay turned); a bigger one is merged
+into that many boxes, each holding the elements it stands for, so a merged prop can rest a little high, never sunk.
+Exact elements are cheap (a few thousand box tests per prop), so raising max-boxes to 12 or 16 is fine for detailed
+props. Block collision boxes are the blocks' own, cut to their block (a fence counts as 1 high, as it looks).
+
+Cost: nothing while idle (nothing ticks). A run reads only the display (shift) or the props near you (settle) and the
+blocks and props around each, never a whole world, and never loads chunks. Settle solves off the main thread and applies
+the moves back on it.
+
+Options (config.yml):
+  collision:
+    max-boxes: 6          collision boxes per display (see above)
+    block-displays: []    block ids that may be moved (minecraft:oak_slab ...), or "*" for all
+    ignore-blocks:        blocks props never rest on: they go through to what's below
+      - minecraft:barrier
+  settle:
+    radius: 8             radius without one given and nothing selected (at most 64)
+    max-props: 200        props per run, the nearest first
+    max-drop: 2.0         how far a model may move down (blocks)
+    max-lift: 0.5         how far it may move up, out of what it's sunk in
+    max-tilt: 30          the steepest slope it turns to lie on (degrees)
+
+The maths, and its tests, are under src/main/java/com/mikemik44/tsentity: solid (Box: the separating axis test; Shapes:
+the boxes; Sweep: straight up and down), shift (ShiftRules: each direction in one method) and settle (Solver). The design:
+docs/physics-plan.md.
 
 Building
 --------

@@ -1,4 +1,4 @@
-package com.mikemik44.tsentity.settle;
+package com.mikemik44.tsentity.solid;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -7,14 +7,14 @@ import org.joml.Matrix4f;
 import org.joml.Vector3f;
 
 /**
- * Collision boxes for a display's model (settle phase 0), from the same model data the culling fit reads.
+ * Collision boxes for a display's model (/tsentity shift and settle), from the same model data the culling fit reads.
  * <p>
  * A model's corners come from {@code culling.Models} as whole elements: every element (each cube in the model file,
  * after its own rotation) adds exactly 8 corners in {@code Models.box} order, and so do the stand-in shapes for
  * vanilla items and blocks. So every 8 corners in a list are one element.
  * <p>
  * <b>Simplified boxes.</b> Each element could be its own box, but a prop with 80 cubes would then cost 80 boxes in
- * every overlap test. A model with at most {@code max} elements (default 6, config settle.max-boxes) keeps them all
+ * every overlap test. A model with at most {@code max} elements (default 6, config collision.max-boxes) keeps them all
  * exactly, each as the parallelepiped its corners make (turned elements stay turned). A bigger model is simplified in
  * model space: each element becomes the axis-aligned box around its corners, and the two boxes whose merger adds the
  * least empty room are merged, again and again, until {@code max} are left. A table (top and four legs) stays exact;
@@ -147,6 +147,25 @@ public final class Shapes {
 
     static double volume(float[] b) {
         return Math.max(0.01, b[3] - b[0]) * Math.max(0.01, b[4] - b[1]) * Math.max(0.01, b[5] - b[2]);
+    }
+
+    /**
+     * How far a model standing on tilted feet may sink into what it stands on (blocks): its lowest point is a leaning
+     * leg's corner, so resting that on the floor leaves the flat feet floating. The feet are flat on the floor when
+     * each leg's highest bottom corner is on it: every element's fourth-lowest corner, the lowest of them all. The same
+     * rule as FramePlacement.flush, for models Culling.feet names. {@code corners}: whole elements, as x, y, z triples.
+     */
+    public static double feetSink(float[] corners) {
+        if (corners.length < 24) return 0;
+        double low = Double.MAX_VALUE, rest = Double.MAX_VALUE;
+        float[] ys = new float[8];
+        for (int e = 0; e + 24 <= corners.length; e += 24) {
+            for (int i = 0; i < 8; i++) ys[i] = corners[e + i * 3 + 1];
+            java.util.Arrays.sort(ys);
+            low = Math.min(low, ys[0]);
+            rest = Math.min(rest, ys[3]);
+        }
+        return Math.max(0, rest - low);
     }
 
     /** Every corner of these parts through their matrices, as x, y, z triples (in blocks). */

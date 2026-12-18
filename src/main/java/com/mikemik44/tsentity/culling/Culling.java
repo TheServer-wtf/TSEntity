@@ -87,8 +87,8 @@ public final class Culling implements Listener {
     public static final float MIN = 0.0001f;
 
     /** The `/tsentity` subcommands this part answers. */
-    public static final List<String> SUBCOMMANDS = List.of("look", "near", "center", "centre", "shift", "fit", "ignore",
-            "feet", "report", "reload");
+    public static final List<String> SUBCOMMANDS = List.of("look", "near", "center", "centre", "fit", "ignore", "feet",
+            "report", "reload");
 
     /** What a fit found: the box, and anything the box can't cover. */
     public record Fit(float width, float height, float below, float centerX, float centerZ, String model, List<String> notes,
@@ -1084,8 +1084,9 @@ public final class Culling implements Listener {
                     + " block drawn by the client's code)" : "") + ".", NamedTextColor.GREEN));
             return true;
         }
-        // `/tsentity center`, `/tsentity shift`, `/tsentity centre`: the same as `/tsentity look center` etc.
-        if (sub.equals("center") || sub.equals("centre") || sub.equals("shift")) {
+        // `/tsentity center`, `/tsentity centre`: the same as `/tsentity look center` (`/tsentity shift` was the same as
+        // `look shift` until 1.6.0; it moves the model instead now: shift/Shift.java)
+        if (sub.equals("center") || sub.equals("centre")) {
             String[] b = new String[a.length + 1];
             b[0] = "look";
             System.arraycopy(a, 0, b, 1, a.length);
@@ -1119,7 +1120,7 @@ public final class Culling implements Listener {
             outline(p, d, f);
             return true;
         }
-        s.sendMessage(Component.text("/tsentity near [radius] [shift] [center] | look [shift] [center] | center | shift | ignore <add|remove|list> | feet <add|remove|list> | report | reload",
+        s.sendMessage(Component.text("/tsentity near [radius] [shift] [center] | look [shift] [center] | center | ignore <add|remove|list> | feet <add|remove|list> | report | reload",
                 NamedTextColor.YELLOW));
         return true;
     }
@@ -1223,7 +1224,7 @@ public final class Culling implements Listener {
     }
 
     /** Draw the culling box with particles for a few seconds, only for this player. */
-    void outline(Player p, Display d, Fit f) {
+    public void outline(Player p, Display d, Fit f) {
         Location base = d.getLocation();
         double hw = f.width() / 2 + PAD;    // draw the box the client really uses
         Particle.DustOptions dust = new Particle.DustOptions(Color.fromRGB(80, 255, 120), 0.6f);

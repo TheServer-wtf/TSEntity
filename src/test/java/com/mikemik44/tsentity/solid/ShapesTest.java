@@ -1,4 +1,4 @@
-package com.mikemik44.tsentity.settle;
+package com.mikemik44.tsentity.solid;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -100,5 +100,16 @@ class ShapesTest {
         assertEquals(24, c.length);
         assertEquals(1, c[3 * 7], 1e-6);                     // corner 7 is (16, 16, 16) px = (1, 1, 1)
         assertEquals(1, c[3 * 7 + 1], 1e-6);
+    }
+
+    /** A leg leaning by 22.5 degrees rests on its bottom face's higher corners, not on its lowest edge. */
+    @Test
+    void feetSinkReachesTheHigherBottomCorners() {
+        List<Vector3f> leg = new ArrayList<>(Models.box(0, 0, 0, 2, 10, 2));
+        Matrix4f lean = new Matrix4f().rotateZ((float) Math.toRadians(22.5));
+        for (Vector3f c : leg) lean.transformPosition(c);
+        float[] corners = Shapes.corners(List.of(new Shapes.Part(leg, PX)));
+        assertEquals(2 / 16.0 * Math.sin(Math.toRadians(22.5)), Shapes.feetSink(corners), 1e-5);
+        assertEquals(0, Shapes.feetSink(Shapes.corners(List.of(new Shapes.Part(Models.box(0, 0, 0, 2, 10, 2), PX)))), 1e-6);
     }
 }
