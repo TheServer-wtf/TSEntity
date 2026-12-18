@@ -35,6 +35,10 @@ public final class Models {
      * why they don't: it then comes from a vanilla parent the packs don't include (block/block's half size,
      * item/generated's half turn), or the item can show several models with different ones, or another model in
      * frames (a display_context select). Frame conversion only bakes the transform in (NONE mode) when it is exact.
+     * <p>
+     * The corners are whole elements: each element (a cube in the model file, after its own rotation) adds exactly 8
+     * corners in {@link #box} order, as do the missing-model cube and the flat sprite. /tsentity settle (1.6.0) relies
+     * on that to rebuild each element's box from its 8 corners, so keep every shape made of {@link #box} corners.
      */
     record Shape(List<Vector3f> corners, Map<String, JsonObject> display, List<String> models, List<String> problems,
                  String fixedProblem) {}
@@ -295,7 +299,7 @@ public final class Models {
         return out;
     }
 
-    static List<Vector3f> box(float x0, float y0, float z0, float x1, float y1, float z1) {
+    public static List<Vector3f> box(float x0, float y0, float z0, float x1, float y1, float z1) {
         List<Vector3f> c = new ArrayList<>(8);
         for (int i = 0; i < 8; i++) {
             c.add(new Vector3f((i & 1) == 0 ? x0 : x1, (i & 2) == 0 ? y0 : y1, (i & 4) == 0 ? z0 : z1));

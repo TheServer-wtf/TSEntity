@@ -151,7 +151,7 @@ public final class Culling implements Listener {
      * What decides any fitted display's box: {@link #signature(ItemDisplay)} for item displays (unchanged, so boxes
      * fitted by earlier versions aren't all refitted), for block displays their block state and look.
      */
-    static String signatureOf(Display d) {
+    public static String signatureOf(Display d) {
         if (d instanceof ItemDisplay i) return signature(i);
         return d instanceof BlockDisplay b ? "block:" + b.getBlock().getAsString() + "|" + lookOf(b) : "";
     }
@@ -281,6 +281,7 @@ public final class Culling implements Listener {
             packs.add(f);
         }
         models = new Models(packs);
+        generation++;
         blockShapes.clear();
         vanillaItems.clear();
         if (!urls.isEmpty()) download(urls, tell);
@@ -329,6 +330,7 @@ public final class Culling implements Listener {
             boolean reread = changed;
             Bukkit.getScheduler().runTask(plugin, () -> {
                 if (reread) {
+                    generation++;
                     models.clear();
                     blockShapes.clear();
                     vanillaItems.clear();
@@ -496,7 +498,7 @@ public final class Culling implements Listener {
     }
 
     /** Models on the ignore list keep their offset: no centring or shifting, only the box is fitted. */
-    boolean ignored(Display d) {
+    public boolean ignored(Display d) {
         if (!(d instanceof ItemDisplay i)) return false;
         String k = modelKey(i.getItemStack());
         return k != null && plugin.getConfig().getStringList("ignore-offset").contains(k);
@@ -591,8 +593,12 @@ public final class Culling implements Listener {
 
     // what a display draws ------------------------------------------------------------------------------------------
 
-    /** Corners (in whatever units the matrix expects, model pixels here) and the matrix taking them to blocks from the entity. */
-    record Part(List<Vector3f> corners, Matrix4f matrix) {}
+    /**
+     * Corners (in whatever units the matrix expects, model pixels here) and the matrix taking them to blocks from the
+     * entity. The corners are whole model elements, 8 each in {@link Models#box} order (Models.Shape), which is what
+     * /tsentity settle builds its collision boxes from. Read only: the matrix is the one the fit uses.
+     */
+    public record Part(List<Vector3f> corners, Matrix4f matrix) {}
 
     /**
      * What a display draws, ready to measure: its parts, the name it is fitted under (the item model id, or the
@@ -607,6 +613,38 @@ public final class Culling implements Listener {
     private final Map<String, BlockShape> blockShapes = new HashMap<>();
     /** Vanilla items' stand-in shapes by "item path|context" (empty = not fitted); cleared with the packs. */
     private final Map<String, List<Models.Shape>> vanillaItems = new HashMap<>();
+
+    /**
+     * What a display draws, as the fit measures it (1.6.0, for /tsentity settle): its parts, or null when nothing is
+     * known about it. The same corners and matrices the culling box is fitted from, so settle's "never below the
+     * culling box" rule measures exactly what the box holds.
+     */
+    public List<Part> parts(Display d) {
+        Drawn drawn = drawn(d);
+        return drawn == null ? null : drawn.parts();
+    }
+
+    /** True for a display made from an item frame (/tsentity frames): it sits exactly where its frame was. */
+    public boolean madeFromFrame(Display d) {
+        return d.getPersistentDataContainer().has(fromFrame, PersistentDataType.STRING);
+    }
+
+    /**
+     * Fit a display's culling box again after /tsentity settle moved its model (1.6.0): the same fit a newly placed
+     * display gets (same model corners, margin, padding and assume-positioned rules; it is followed from then on),
+     * but without the optional shift-below / shift-sideways entity moves: settle decides where the entity stands
+     * itself (plain mode never moves it, withphysics keeps it in its block cell).
+     */
+    public Fit refitInPlace(Display d) {
+        return apply(d, false, false, true);
+    }
+
+    /** Goes up by one every time the packs are read again, so caches built from models know to start over. */
+    public int generation() {
+        return generation;
+    }
+
+    private volatile int generation;
 
     /** What this display draws, or null when nothing is known about it (it is then left unfitted). */
     Drawn drawn(Display d) {
@@ -938,7 +976,7 @@ public final class Culling implements Listener {
      * with a FIXED billboard its yaw and pitch (Ry(-yaw)·Rx(pitch)), then the transformation (translation, left
      * rotation, scale, right rotation). A block display draws its block right in this frame.
      */
-    static Matrix4f displayMatrix(Display d) {
+    public static Matrix4f displayMatrix(Display d) {
         Location l = d.getLocation();
         return displayMatrix(d.getBillboard(), l.getYaw(), l.getPitch(), d.getTransformation());
     }
@@ -1159,7 +1197,7 @@ public final class Culling implements Listener {
     }
 
     /** The display of this kind (item or block displays, or Display for both) nearest the player's line of sight. */
-    <T extends Display> T looked(Player p, Class<T> kind) {
+    public <T extends Display> T looked(Player p, Class<T> kind) {
         Vector eye = p.getEyeLocation().toVector(), dir = p.getEyeLocation().getDirection();
         T best = null;
         double bestOff = 1.5;

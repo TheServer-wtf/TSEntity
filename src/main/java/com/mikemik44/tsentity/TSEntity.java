@@ -37,6 +37,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 import org.bukkit.util.Vector;
 
 import com.mikemik44.tsentity.culling.Culling;
+import com.mikemik44.tsentity.settle.Settle;
 
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
 import net.md_5.bungee.api.chat.ClickEvent;
@@ -75,11 +76,21 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 	private ColorSlider colorSlider;
 	private TintClipboard tintClipboard;
 	private ModelExport modelExport;
+	private Settle settle;
 
 	/** Every /tsentity subcommand but export. */
 	static final String ADMIN_PERMISSION = "tsentity.admin";
 	/** /tsentity export (1.5.0), granted on its own: someone may export builds without the other tools. */
 	static final String EXPORT_PERMISSION = "tsentity.export";
+	/** /tsentity settle (1.6.0): builders. tsentity.admin includes it; it can also be granted on its own. */
+	static final String SETTLE_PERMISSION = Settle.PERMISSION;
+
+	/** The permission a /tsentity subcommand needs: export and settle have their own, the rest tsentity.admin. */
+	static String permissionFor(String sub) {
+		if (sub.equalsIgnoreCase("export")) return EXPORT_PERMISSION;
+		if (sub.equalsIgnoreCase("settle")) return SETTLE_PERMISSION;
+		return ADMIN_PERMISSION;
+	}
 
 	@Override
 	public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
@@ -98,7 +109,17 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 			if (sender.hasPermission(EXPORT_PERMISSION)) {
 				all.add("export");
 			}
+			if (sender.hasPermission(SETTLE_PERMISSION)) {
+				all.add("settle");
+			}
 			return filterTabs(args[0], all.toArray(new String[0]));
+		}
+
+		if (args[0].equalsIgnoreCase("settle")) {
+			// words in any order: the mode, a radius, confirm; or undo / boxes on their own
+			return sender.hasPermission(SETTLE_PERMISSION)
+					? filterTabs(args[args.length - 1], "withphysics", "confirm", "undo", "boxes", "8", "16", "32")
+					: Collections.emptyList();
 		}
 
 		if (args[0].equalsIgnoreCase("export")) {
@@ -170,6 +191,7 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 		colorSlider = new ColorSlider(culling);
 		tintClipboard = new TintClipboard(this, colorSlider);
 		modelExport = new ModelExport(this, culling);
+		settle = new Settle(this, culling);
 		getServer().getPluginManager().registerEvents(tintClipboard, this);
 		if (getCommand("tsentity") != null) {
 			getCommand("tsentity").setTabCompleter(this);
@@ -949,12 +971,19 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 			return false;
 		}
 
-		// the command is open to tsentity.admin or tsentity.export (plugin.yml); export needs the one, the rest the other
+		// the command is open to tsentity.admin, tsentity.export or tsentity.settle (plugin.yml); export and settle need
+		// their own, the rest tsentity.admin
 		boolean export = args.length > 0 && args[0].equalsIgnoreCase("export");
-		if (!sender.hasPermission(export ? EXPORT_PERMISSION : ADMIN_PERMISSION)) {
-			if (args.length == 0 && sender.hasPermission(EXPORT_PERMISSION)) {
-				sender.sendMessage(ChatColor.YELLOW + "/tsentity export [name] [radius] " + ChatColor.GRAY
-						+ "- the build you look at (or every display within the radius) as one Blockbench .json model");
+		if (!sender.hasPermission(permissionFor(args.length > 0 ? args[0] : ""))) {
+			if (args.length == 0 && (sender.hasPermission(EXPORT_PERMISSION) || sender.hasPermission(SETTLE_PERMISSION))) {
+				if (sender.hasPermission(EXPORT_PERMISSION)) {
+					sender.sendMessage(ChatColor.YELLOW + "/tsentity export [name] [radius] " + ChatColor.GRAY
+							+ "- the build you look at (or every display within the radius) as one Blockbench .json model");
+				}
+				if (sender.hasPermission(SETTLE_PERMISSION)) {
+					sender.sendMessage(ChatColor.YELLOW + "/tsentity settle [withphysics] [radius] [confirm] | undo | boxes "
+							+ ChatColor.GRAY + "- props in the air or sunk come to rest on what's under them");
+				}
 			} else {
 				sender.sendMessage(ChatColor.RED + "You don't have permission to use that.");
 			}
@@ -978,6 +1007,12 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 
 		if (export) {
 			modelExport.command(player, args, wandSelection(player));
+			return true;
+		}
+
+		if (args.length > 0 && args[0].equalsIgnoreCase("settle")) {
+			UUID sel = selectedEntities.get(player.getUniqueId());
+			settle.command(player, args, sel == null ? null : Bukkit.getEntity(sel));
 			return true;
 		}
 
@@ -1027,6 +1062,11 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 			player.sendMessage(ChatColor.YELLOW + "/tsentity variant " + ChatColor.GRAY + "- teach old -> remade model pairs, then convert old ones");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity fixcmd [radius] [confirm] | undo " + ChatColor.GRAY + "- put in-between custom_model_data on the threshold the client shows (9 with 5 and 10 -> 5)");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity removeclone [radius] [confirm] | undo " + ChatColor.GRAY + "- remove item and block displays that are exact copies of another in the same place");
+			if (player.hasPermission(SETTLE_PERMISSION)) {
+				player.sendMessage(ChatColor.GOLD + "Settling:");
+				player.sendMessage(ChatColor.YELLOW + "/tsentity settle [withphysics] [radius] [confirm] | undo " + ChatColor.GRAY + "- props slightly in the air or sunk come to rest (the wand's selection, else everything within the radius); plain: straight down to the culling box bottom by the translation only; withphysics: onto what's under it, turned to lie on it");
+				player.sendMessage(ChatColor.YELLOW + "/tsentity settle boxes " + ChatColor.GRAY + "- draw the collision boxes settle uses for the selected or looked-at prop");
+			}
 			player.sendMessage(ChatColor.GOLD + "View range:");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity cullrange [radius] [confirm] " + ChatColor.GRAY + "- trace how far each display can be seen from and lower its range to that (only ranges of 1 or below, only ever lower)");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity cullrange undo " + ChatColor.GRAY + "- put the last ones back");

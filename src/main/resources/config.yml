@@ -69,3 +69,28 @@ export:
   # shows them as missing). A relative path starts in the server's folder. For example
   #   client-jar: "/path/to/minecraft-26.3-client.jar"
   client-jar: ""
+# /tsentity settle [withphysics] [radius] [confirm] | undo | boxes (1.6.0): props slightly in the air, sunk into
+# something or hanging below their culling box come to rest, once, when asked (nothing ticks). See the ReadMe.
+#   plain (/tsentity settle): each model moves straight down to its culling box bottom (0.5 under the entity), or
+#     onto a block or prop in the way, by its translation only; the entity never moves (its light stays its own spot).
+#   withphysics: each prop drops onto what's under it and turns to lie on it; the entity follows inside its own block.
+# In both, no model ever ends up below its culling box.
+settle:
+  # Radius (blocks) when no radius is given and nothing is selected with the wand (at most 64).
+  radius: 8
+  # At most this many props per run, the nearest first.
+  max-props: 200
+  # How far (blocks) a model may move down, and up (out of what it is sunk in, or up to its culling box bottom).
+  max-drop: 2.0
+  max-lift: 0.5
+  # withphysics: the steepest slope (degrees) a prop turns to lie on; steeper ones leave it alone.
+  max-tilt: 30
+  # Collision boxes per display: a model with at most this many elements uses each element exactly, a bigger one
+  # this many boxes merged from its elements (each holding the elements it stands for).
+  max-boxes: 6
+  # Block displays take part only when listed here (block ids such as minecraft:oak_slab, or "*" for all): a block
+  # display is lit by the block it's in and usually sits on the grid on purpose.
+  block-displays: []
+  # Blocks props never rest on (they settle through to what's under them).
+  ignore-blocks:
+    - minecraft:barrier

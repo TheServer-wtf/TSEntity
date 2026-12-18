@@ -1,15 +1,16 @@
 name: TSEntity
-version: 1.5.0
+version: 1.6.0
 main: com.mikemik44.tsentity.TSEntity
 api-version: '26.3'
-description: Display entity tools for TheServer - view range wand, culling boxes fitted from the resource pack's models, and builds exported as Blockbench models
+description: Display entity tools for TheServer - view range wand, culling boxes fitted from the resource pack's models, settling props onto what's under them, and builds exported as Blockbench models
 
 commands:
   tsentity:
-    description: Edit display entities (view range wand, culling boxes), and export display builds as models
-    usage: /tsentity <wand|cancel|confirm|change|deny|next|debug|offset|cullrange|fixcmd|removeclone|fit|look|near|center|shift|ignore|report|reload|export>
-    # either one opens the command; /tsentity export needs tsentity.export, every other subcommand tsentity.admin
-    permission: tsentity.admin;tsentity.export
+    description: Edit display entities (view range wand, culling boxes, settling), and export display builds as models
+    usage: /tsentity <wand|cancel|confirm|change|deny|next|debug|offset|cullrange|fixcmd|removeclone|fit|look|near|center|shift|ignore|report|reload|export|settle>
+    # any one opens the command; /tsentity export needs tsentity.export, /tsentity settle tsentity.settle (which
+    # tsentity.admin includes), every other subcommand tsentity.admin
+    permission: tsentity.admin;tsentity.export;tsentity.settle
 
   colorslider:
     description: Colour the tinted item in hand, or the item display you look at
@@ -26,6 +27,11 @@ commands:
 permissions:
   tsentity.admin:
     description: Use /tsentity (all but export)
+    default: op
+    children:
+      tsentity.settle: true
+  tsentity.settle:
+    description: Use /tsentity settle (builders; props in the air or sunk come to rest on what's under them)
     default: op
   tsentity.export:
     description: Use /tsentity export (display builds as one Blockbench .json model)

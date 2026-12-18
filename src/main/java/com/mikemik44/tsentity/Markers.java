@@ -10,11 +10,11 @@ import org.bukkit.entity.Player;
 import org.bukkit.plugin.java.JavaPlugin;
 
 /**
- * Particle markers for the dry runs of /tsentity removeclone and /tsentity fixcmd: a short column of coloured dust at
+ * Particle markers for the dry runs of /tsentity removeclone, fixcmd and settle: a short column of coloured dust at
  * each display, shown only to the player who ran the command, for a few seconds (like the culling box outline that
  * /tsentity look draws). Nothing about the displays themselves changes, so other players see nothing.
  */
-final class Markers {
+public final class Markers {
 
     /** At most this many displays are marked per run, so a big radius doesn't flood the client with particles. */
     static final int MAX = 300;
@@ -28,7 +28,7 @@ final class Markers {
      * @param points where to draw a column (usually the middle of each display's model)
      * @param color  the dust colour (red: will be removed, green: kept, yellow: will change)
      */
-    static void show(JavaPlugin plugin, Player p, List<Location> points, Color color, int seconds) {
+    public static void show(JavaPlugin plugin, Player p, List<Location> points, Color color, int seconds) {
         if (points.isEmpty()) return;
         List<Location> shown = points.size() > MAX ? points.subList(0, MAX) : points;
         Particle.DustOptions dust = new Particle.DustOptions(color, 1.0f);
