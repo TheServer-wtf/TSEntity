@@ -1,11 +1,11 @@
 Important information and notes Nathan:
 
-I have not read much through the documentation above provided by the AI below. I have, however, tested the update it provided (or at least the previous one).
+I have not read much through the documentation above provided by the AI below (you'll see the notice). I have, however, tested the update it provided (or at least the previous one).
 The original version of this plugin was designed for one purpose: optimization, long before AI came into the picture. That goal has been maintained to the best of my ability
 and that of the AI involved, however some features do not function properly. For example, i know for an absolute fact that the view distance automaton does not function well.
 Until such a time that it does function, you must use the Range Wand. Below i have provided information as to why certain functions are the way they are,
 and how to achieve the correct results when done manually. Should you decide to edit the plugin, or wish to fix certain issues the plugin cannot do itself, please read through these.
-If you do not like that AI had been used to code, feel free to download TSEntity 1.2.2. My only goal here is to ensure we have a functional tool so creative work can be done optimally.
+If you do not like that AI had been used to code, feel free to download TSEntity 1.2.2. My only goal here is to ensure we have a functional tool for optimization, so we can focus on creativity.
 
 VIEW DISTANCE:
 
