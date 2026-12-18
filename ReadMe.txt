@@ -1,6 +1,6 @@
 Important information and notes Nathan:
 
-I have not read much through the documentation above provided by the AI below (you'll see the notice). I have, however, tested the update it provided (or at least the previous one).
+I have not read much through the documentation provided by the AI below (you'll see the notice). I have, however, tested the update it provided (or at least the previous one).
 The original version of this plugin was designed for one purpose: optimization, which we started long before AI came into the picture. That goal has been maintained to the best of my ability and that of the AI involved, however some features do not function properly. For example, i know for an absolute fact that the view distance automaton does not function well.
 Until such a time that it does function, you must use the Range Wand. Below i have provided information as to why certain functions are the way they are, and how to achieve the correct results when done manually.
 Should you decide to edit the plugin, or wish to fix certain issues the plugin cannot do itself, please read through these.
