@@ -1,13 +1,86 @@
+Important information and notes Nathan:
+
+I have not read much through the documentation above provided by the AI below. I have, however, tested the update it provided (or at least the previous one).
+The original version of this plugin was designed for one purpose: optimization, long before AI came into the picture. That goal has been maintained to the best of my ability
+and that of the AI involved, however some features do not function properly. For example, i know for an absolute fact that the view distance automaton does not function well.
+Until such a time that it does function, you must use the Range Wand. Below i have provided information as to why certain functions are the way they are,
+and how to achieve the correct results when done manually. Should you decide to edit the plugin, or wish to fix certain issues the plugin cannot do itself, please read through these.
+If you do not like that AI had been used to code, feel free to download TSEntity 1.2.2. My only goal here is to ensure we have a functional tool so creative work can be done optimally.
+
+VIEW DISTANCE:
+
+A Display Entity's View Distance is based on a mix of the "Render Distance" and "Entity Distance" Settings. For this case, we will assume your Entity Distance is set to 100%. 
+
+A View Range of 1 starts at a distance of 64 blocks by default, and this number is static until it reaches beyond the threshold of 8 render distance.
+
+Each proceeding number in render distance increases the DEFAULT distance it can be viewed at by 8 blocks, rather than increasing the MAXIMUM distance.
+On a personal note, I find this rather ridiculous as it makes it impossible for a uniform method of optimization for all players, so it's best to stick with the assumption of 8 Render Distance.
+
+Display Entity Distance Default:
+1=64 blocks
+
+Maximum Distance in Vanilla:
+1=80 blocks
+
+Fabric Mods Distance Maximum:
+1=160 blocks (HARD LIMIT)
+
+[Edit: Values for maximum distance seem to have changed around 1.21 (Original test run on 1.20.6), but i will leave these noted down
+as old posts on forums make claims of the values, and i want you to understand why people have come to false conclusions on these values]
+
+It is for these reasons that it is HIGHLY RECOMMENDED you have your render distance at 8 (or lower, if necessary) for setup.
+
+
+I'm noting these because I believe it is critical that correct information is known, as many players have conflicting information about the range, one even suggesting it's 1=160 blocks.
+I have yet to determine what mod specifically at this time, but I know it's a mod I myself also have installed
+
+
+Finally, Keep in mind that jumping can greatly affect range. always double check your setup by jumping. to simulate jumping, use the highest level of snow you can jump onto.
+If you have plugins that allow for player scaling or crawling, these can also affect range, so be sure to check these too.
+
+CULLING WIDTH AND HEIGHT:
+
+Making sure your models cull correctly is paramount. While some say "it can be left alone", I argue anyone saying that has no idea what
+they are talking about. A display entity that does not have culling set will ALWAYS render even if the camera doesn't face it.
+That is something I find completely unacceptable, and irresponsible advice. Now, while the plugin can perfectly set culling for resource pack
+models,it cannot understand vanilla models, and therefor has a default setting that may, or may not, reflect the actual setting it requires.
+With this in mind, some Display Entities must be done manually, and to do that, you must understand how they work.
+
+Here are the measurements you will need, Height is a little different, so continue reading after.
+
+Width= X-1
+
+Height= Y-1*
+
+The thing to note about how a display entity renders: 0 means it's always rendering, but any number above it, 0.0001 for example, means it's
+rendering at a width of 1.0001. The reason for that is it renders out in all directions, X(Z) and Y(up and down) by 0.5 directly from the center.
+This means, much like view range, it is impossible to set perfect culling for everything. In this case, for an item the size of, or smaller, than 1 block.
+*With height, you need to make sure your model's bottom is within this base range. The actual culling you can set begins above the model. With these 
+details in mind, that means must be exactly 0.5 beneath the physical entity's center, and NO LOWER. You can achieve this through translating the entity.
+At this time, for a model too far underneath, run [/tsentity shift] on it, which will translate it up. for a model above, [/tsentity settle] will be an
+option for an entity that is too far above it. in the future, [/tsentity shift] should account for up and down, but that is what we have for now.
+We'll have that changed eventually, but my primary worry is the model being too far beneath than being too far above. You are responsible for modeling with the
+object appropriately on the floor rather than somewhere in-between. It just so happens that people on our team have had this habit, and i doubt they're the only ones.
+
+----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+Original Documentation (Provided by Mike, minor edits by Nathan who is too lazy to fix the rest)
+
 To use This plugin do /tsentity wand to get the wand and right click to select an entity
 then left click to set the view distance
 
-With the wand in your main hand, the wand comes first. Right-click selects the display you look at, and left-click
+
+
+With the wand in your main hand, Right-click selects the display you look at, and left-click
 sets its range, even when the click lands on another entity: a prop's click spot (an interaction entity), an NPC, a
 mob. That entity's own action doesn't run. Which display gets selected is still decided by where you look (the
 display closest to your line of sight within 10 blocks), not by what the click lands on. Without the wand, clicks
 work as normal. Other plugins' click actions skip the click if they follow the usual Bukkit rule for cancelled events
 (ignoreCancelled = true); the server's own reactions (an interaction entity recording the click for a datapack or
 command block, a door opening, a mob being hit) always stop.
+
+------------------------------------------------------------
+Note: all documentation from this point is from the AI. Errors may be present, please report them.
+------------------------------------------------------------
 
 
 Converting item frames into item displays (/tsentity frames)
@@ -240,29 +313,3 @@ gradle build (Gradle 9, Java 25). The plugin jar is build/libs/TSEntity-<version
 
 
 
-Important information and notes from the developers:
-Display View Distance is based on a mix of the "Render Distance" and "Entity Distance" Settings. For this case, we will assume your Entity Distance is set to 100%. 
-
-A View Range of 1 starts at a distance of 64 blocks by default, and this number is static until it reaches beyond the threshold of 8 render distance.
-
-Each proceeding number in render distance increases the DEFAULT distance it can be viewed at by 8 blocks, rather than increasing the MAXIMUM distance.
-On a personal note, I find this rather ridiculous as it makes it impossible for a uniform method of optimization for all players, so it's best to stick with the assumption of 8 Render Distance.
-
-Display Entity Distance Default:
-1=64 blocks
-
-Maximum Distance in Vanilla:
-1=80 blocks
-
-Fabric Mods Distance Maximum:
-1=160 blocks (HARD LIMIT)
-
-It is for these reasons that it is HIGHLY RECOMMENDED you have your render distance at 8 (or lower, if nessasary) for setup.
-
-
-I'm noting these because I believe it is critical that correct information is known, as many players have conflicting information about the range, one even suggesting it's 1=160 blocks.
-I have yet to determine what mod specifically at this time, but I know it's a mod I myself also have installed
-
-
-Finally, Keep in mind that jumping can greatly affect range. always double check your setup by jumping.
-If you have plugins that allow for player scaling or crawling, these can also affect range, so be sure to check these too.
