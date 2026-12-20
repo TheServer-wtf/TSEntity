@@ -572,7 +572,7 @@ class ModelExportTest {
         assertEquals(ModelExport.Builder.NEEDS_JAR, b.why.get("minecraft:oak_stairs"));
         assertEquals(2, b.skipped.get("minecraft:oak_stairs"));
         assertTrue(b.why.get("ts:brick").contains("minecraft:block/cube_all"), b.why.get("ts:brick"));
-        assertTrue(b.why.get("ts:brick").contains("export.client-jar"), b.why.get("ts:brick"));
+        assertTrue(b.why.get("ts:brick").contains("Minecraft's own models"), b.why.get("ts:brick"));
         assertEquals(ModelExport.Builder.BY_CODE, b.why.get("ts:chest"));
         assertEquals("shows nothing", b.why.get("minecraft:air"));
         assertTrue(msg.contains("left out: "), msg);
@@ -594,7 +594,8 @@ class ModelExportTest {
         File out = dir.resolve("out").toFile();
         String msg = b.build(List.of(block("minecraft:stone", ModelExport.place(0, 0, 0, 0, 0, identity()))), out, "x");
         assertTrue(msg.startsWith("Nothing to export"), msg);
-        assertTrue(msg.contains("export.client-jar"), msg);
+        assertTrue(msg.contains("Minecraft's own models"), msg);
+        assertTrue(b.needsVanilla(), "the chat offers to fetch them");
         assertFalse(out.exists());
     }
 

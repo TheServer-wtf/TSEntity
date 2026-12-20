@@ -24,8 +24,8 @@ fit-vanilla-items: true
 margin: 0
 # Item displays draw their model centred on the entity, so half of it usually hangs below the entity's feet, where the
 # culling box (which only grows upward) can't reach. On: move such displays down by the overhang and lift the model by
-# the same amount (looks identical; the entity's position changes). Off: report it only (/tsentity look shift does it
-# once; /tsentity shift moves the model instead and leaves the entity).
+# the same amount (looks identical; the entity's position changes). Off: report it only (/tsentity shift does it
+# once).
 shift-below: false
 # Sideways: the box is a square around the entity, so a model off to one side gets a box wider than itself. On: move
 # the entity to the model's middle and the model back (looks identical; the entity's x/z change). Off: report only
@@ -69,13 +69,14 @@ export:
   # cubes (block/cube_all and the like), are left out and listed in chat, and vanilla textures aren't copied (Blockbench
   # shows them as missing). A relative path starts in the server's folder. For example
   #   client-jar: "/path/to/minecraft-26.3-client.jar"
+  # Empty: the jar "/tsentity export --vanilla" downloaded from Mojang into plugins/TSEntity/vanilla, if it did (1.6.1).
   client-jar: ""
-# The shapes /tsentity shift and /tsentity settle work with (1.6.0). See the ReadMe.
+# The shapes /tsentity settle works with (1.6.0). See the ReadMe.
 collision:
   # Collision boxes per display: a model with at most this many elements uses each element exactly, a bigger one
   # this many boxes merged from its elements (each holding the elements it stands for).
   max-boxes: 6
-  # Block displays are moved only when listed here (block ids such as minecraft:oak_slab, or "*" for all): a block
+  # Block displays are settled (and shifted, /tsentity shift) only when listed here (block ids such as minecraft:oak_slab, or "*" for all): a block
   # display is lit by the block it's in and usually sits on the grid on purpose.
   block-displays: []
   # Blocks props never rest on (they go through to what's under them).

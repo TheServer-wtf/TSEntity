@@ -159,7 +159,7 @@ padding and square-box rules) from the block's shape, found once per block state
   - blocks the client draws in code or not at all (chests, banners, heads and skulls, shulker boxes, decorated pots,
     air, fluids, barriers, light): left alone, as before
 These commands only size block displays, never move them: "look shift" and "center" leave them where they are and say
-so. /tsentity shift (below) moves the model of one whose block is listed under collision.block-displays.
+so. /tsentity shift (below) does shift one whose block is listed under collision.block-displays.
 
 Item displays showing a plain vanilla item (no pack has its item definition, it shows a minecraft: model and it has
 no custom model data) are fitted in modes NONE and FIXED to a stand-in for what vanilla can draw: its block (for
@@ -194,7 +194,16 @@ Text displays are never exported.
 The name is optional: without one the export is called build_YYYYMMDD_HHMMSS. Names are lower-cased and anything but
 a-z, 0-9 and _ becomes _. A lone number is the radius: "/tsentity export 8" exports everything within 8 blocks under a
 dated name. The same name again writes over the earlier export. Tab completion offers earlier exports' names and some
-radii. Needs the permission tsentity.export (ops have it); the other /tsentity tools need tsentity.admin.
+radii. Needs the permission tsentity.export, which tsentity.admin includes since 1.6.1 (before, only ops had it unless it
+was given by itself, so builders with tsentity.admin were refused).
+
+/tsentity export --vanilla         once per Minecraft version: gets Minecraft's own models (1.6.1)
+
+A server doesn't have the models of vanilla blocks and items; they are in the game's client jar. Without them an export
+leaves those out, and a build of only vanilla blocks says "Nothing to export". Since 1.6.1 the chat then offers
+[Get them from Mojang], which is the command above: it downloads the client jar of the server's version from Mojang
+(about 40 MB), checks it and keeps it in plugins/TSEntity/vanilla/. Run the export again after it. Needs tsentity.admin.
+Nothing is downloaded unless somebody asks for it, and export.client-jar (below) is used instead when it is set.
 
 Every display is drawn the way the game draws it: a block display's block state model (with its x/y turn), an item
 display's item definition model with its display context (fixed, head, gui...), the entity's yaw/pitch and its
@@ -227,48 +236,37 @@ Options (config.yml, under export:):
                         versions folder), or a folder with its assets unpacked. Models and textures are read from the
                         packs first (the packs: list, in order, URL packs as their downloaded copy) and from this
                         after, so vanilla blocks, vanilla parent models (block/cube_all...) and vanilla textures need
-                        it. Empty (default): the export still works with what the packs have; vanilla blocks and
+                        it. Empty (default): the jar /tsentity export --vanilla fetched, if it did. Without either
+                        the export still works with what the packs have; vanilla blocks and
                         items, and pack models built on a vanilla parent that holds their cubes, are left out and
                         listed, and vanilla textures aren't copied (Blockbench shows them as missing). The vanilla
                         block/block and item/generated display settings are known without it.
 
 
-Moving a model into place (/tsentity shift, 1.6.0)
---------------------------------------------------
-/tsentity shift down     the model floats too high: down to the bottom of its culling box, or onto what's in the way
-/tsentity shift up       the model is in the ground or hangs below its culling box: up until it is neither
-/tsentity shift center   sideways onto its entity; the height stays
+Putting an entity where it belongs (/tsentity shift, 1.6.1)
+-----------------------------------------------------------
+/tsentity shift up       the model is too far beneath its entity: up to 0.5 under it
+/tsentity shift down     the model is too far above its entity: down to 0.5 under it
+/tsentity shift center   the model is off to one side of its entity: onto it; the height stays
 /tsentity shift          up or down by itself, whichever the model needs
 /tsentity shift undo     puts the last shift back
 
-It takes the display selected with the wand, else the one you look at (within 8 blocks), and moves it at once. Only the
-MODEL moves (the transformation's translation). The entity stays where it is, and with it the light, the block it
-stands in and anything riding it. Needs tsentity.admin.
+The model STAYS IN PLACE: nothing moves on screen. Its translation goes up (down, sideways) and the entity moves the
+other way by exactly as much. Afterwards the model's lowest point is exactly 0.5 beneath the entity, which is the bottom
+of its culling box (the padding the client adds, Culling.PAD), and no lower. Displays riding it stay in place too.
 
-"/tsentity look shift" and "/tsentity near shift" (and the shift-below / shift-sideways options) do the opposite, as
-before: they move the ENTITY under the model and the model back, so nothing moves on screen. Until 1.6.0 "/tsentity
-shift" was short for "/tsentity look shift".
+It takes the display selected with the wand, else the one you look at (within 8 blocks). Needs tsentity.admin.
 
-The bottom of the culling box is 0.5 under the entity (the padding the client adds, Culling.PAD).
-  - down: straight down until the model's lowest point is on the box bottom, however far that is. A block or another prop
-    on the way stops it: it rests on that. What lies under the box bottom is never looked for. It never raises a model.
-  - up: straight up out of the blocks (or the prop) its underside is in, and at least to the box bottom. It never
-    lowers one. A block above that it would run into, or more than 4 blocks of ground to get out of: left alone.
-      * A wall isn't ground: a model pushed up to 0.25 block into a wall beside it isn't lifted onto the wall.
-      * A prop it is more than 0.5 deep in isn't ground either (a chair pushed under a table).
-      * Models on tilted feet (seating, chair, or on the feet-models list) may stand with their leaning legs' lowest
-        corners in the floor, as /tsentity frames tidy stands them.
-      * A model that stands on a floor more than 0.5 under its entity hangs below its culling box, so it is raised off
-        that floor. Move the entity down instead (/tsentity look shift) when the model is where it should be.
-  - center: the middle of the model, seen from above, onto the entity.
-  - no word: up when up has something to fix, else down.
-When there is nothing to move it says why.
+Blocks: the only block that stops a shift is a FULL block where the entity would end up, because a display inside one is
+lit as if it were buried and its model goes dark. Stone, planks and DOUBLE slabs are full blocks. Slabs, stairs, heads,
+barriers, glass and anything else that isn't a full block (or lets the light through) never stop it.
 
 Left alone, with the reason: tilted displays (a pitch), displays riding another entity, models on the ignore list, block
 displays whose block isn't listed under collision.block-displays, displays that turn to face the viewer (billboard),
-text displays, and models no pack has. After a move the culling box is fitted again and drawn for a few seconds, and a
-view range below 1 grows by the blocks moved / 64 (a range of 1 is 64 blocks; never past 1), so one lowered by the wand
-or /tsentity cullrange still reaches as far from the model as before.
+text displays, and models no pack has. After a move the culling box is fitted again and drawn for a few seconds.
+
+"/tsentity look shift" and "/tsentity near shift" (and the shift-below option) are "shift up" for a whole look or radius,
+as before. In 1.6.0 "/tsentity shift" moved the model instead and left the entity; 1.6.1 puts that right.
 
 Undo is the server's last shift (not per player), kept in memory and in plugins/TSEntity/shift-undo.txt so it works
 after a restart; a new shift replaces it. A display edited since is left as it is.
@@ -278,7 +276,7 @@ Settling props onto what's under them (/tsentity settle, 1.6.0)
 ----------------------------------------------------------------
 /tsentity settle [radius] [confirm]   props in the air or sunk come to rest on what's under them
 /tsentity settle undo                 puts the last settle back
-/tsentity settle boxes                draws the collision boxes shift and settle use for one prop
+/tsentity settle boxes                draws the collision boxes settle uses for one prop
 
 "/tsentity settle withphysics" is the same command; the word changes nothing.
 
@@ -309,7 +307,8 @@ block into a wall only touches it.
 Without "confirm" it lists what would move (how far, onto what, turned, entity moved), up to 10 props, and what is
 left alone and why, and marks them for a few seconds: yellow on props that would move, green outlines where they end
 up, red on props left alone. [Apply] runs it again with confirm (around where you stand then). With "confirm" it
-moves them and, as shift does, fits each moved display's culling box again and grows view ranges below 1. A display
+moves them, fits each moved display's culling box again and grows view ranges below 1 by the blocks moved / 64 (never
+past 1), so one lowered by the wand or /tsentity cullrange still reaches as far from the model as before. A display
 changed between the run's reading and the move is left alone. Undo works as shift's, with its own file
 (plugins/TSEntity/settle-undo.txt); displays that aren't loaded stay in it for a later undo.
 
@@ -323,8 +322,8 @@ Examples:
   /tsentity settle undo             put the last settle back
 
 
-How shift and settle see shapes (1.6.0)
----------------------------------------
+How settle sees shapes (1.6.0)
+------------------------------
 A display's collision boxes come from the same model data the culling fit reads. A model with at most
 collision.max-boxes elements (default 6) uses each element exactly (turned elements stay turned); a bigger one is merged
 into that many boxes, each holding the elements it stands for, so a merged prop can rest a little high, never sunk.
@@ -349,7 +348,7 @@ Options (config.yml):
     max-tilt: 30          the steepest slope it turns to lie on (degrees)
 
 The maths, and its tests, are under src/main/java/com/mikemik44/tsentity: solid (Box: the separating axis test; Shapes:
-the boxes; Sweep: straight up and down), shift (ShiftRules: each direction in one method) and settle (Solver). The design:
+the boxes; Sweep: straight up and down), shift (ShiftRules: how far each direction goes) and settle (Solver). The design:
 docs/physics-plan.md.
 
 Building

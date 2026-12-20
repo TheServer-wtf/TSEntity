@@ -153,6 +153,10 @@ final class ModelExport {
 
     /** /tsentity export ... : {@code selection} is the wand's selection (null: none; empty: nothing it can export). */
     void command(Player p, String[] a, List<Display> selection) {
+        if (a.length == 2 && a[1].equalsIgnoreCase(GET_VANILLA)) {
+            getVanilla(p);
+            return;
+        }
         Request r = parse(a, LocalDateTime.now());
         if (r.error() != null) {
             p.sendMessage(Component.text(r.error(), NamedTextColor.RED));
@@ -161,10 +165,71 @@ final class ModelExport {
         export(p, r.name(), r.radius(), selection);
     }
 
+    /** The word that fetches Minecraft's own models (no export can have this name: "-" isn't allowed in one). */
+    static final String GET_VANILLA = "--vanilla";
+
+    /** The client jar to read vanilla's models from: the config's, else the fetched one; null when there is none. */
+    private File clientJar() {
+        String set = plugin.getConfig().getString("export.client-jar", "");
+        if (set != null && !set.isBlank()) return new File(set.trim());
+        File f = VanillaJar.file(plugin.getDataFolder(), Bukkit.getMinecraftVersion());
+        return f.isFile() ? f : null;
+    }
+
+    private volatile boolean fetching;
+
+    /** /tsentity export --vanilla: download the client jar of the server's version from Mojang. */
+    private void getVanilla(Player p) {
+        if (!p.hasPermission(TSEntity.ADMIN_PERMISSION)) {
+            p.sendMessage(Component.text("You don't have permission to use that.", NamedTextColor.RED));
+            return;
+        }
+        File have = clientJar();
+        if (have != null && have.exists()) {
+            p.sendMessage(Component.text("Minecraft's own models are already here (" + have.getName() + ").", NamedTextColor.GRAY));
+            return;
+        }
+        if (fetching) {
+            p.sendMessage(Component.text("Already downloading them.", NamedTextColor.GRAY));
+            return;
+        }
+        fetching = true;
+        String version = Bukkit.getMinecraftVersion();
+        File target = VanillaJar.file(plugin.getDataFolder(), version);
+        p.sendMessage(Component.text("Downloading Minecraft " + version + "'s models from Mojang...", NamedTextColor.GRAY));
+        Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+            Component said;
+            try {
+                VanillaJar.fetch(VanillaJar.VERSIONS, version, target);
+                said = Component.text(String.format(Locale.ROOT, "Done (%.0f MB). Vanilla blocks and items are exported from now on:"
+                        + " run /tsentity export again.", target.length() / 1048576.0), NamedTextColor.GREEN);
+            } catch (Exception ex) {
+                plugin.getLogger().warning("export: couldn't download Minecraft's models: " + ex);
+                said = Component.text("Couldn't download them: " + ex.getMessage() + ". You can also set export.client-jar in"
+                        + " the config to a client jar you have.", NamedTextColor.RED);
+            } finally {
+                fetching = false;
+            }
+            Component c = said;
+            Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(c));
+        });
+    }
+
+    /** Said after an export that missed vanilla's models: how to get them, as a click for whoever may. */
+    private static void offerVanilla(Player p) {
+        if (!p.hasPermission(TSEntity.ADMIN_PERMISSION)) return;
+        p.sendMessage(Component.text("Vanilla blocks and items need Minecraft's own models, which a server doesn't have. ", NamedTextColor.YELLOW)
+                .append(Component.text("[Get them from Mojang]", NamedTextColor.AQUA)
+                        .clickEvent(net.kyori.adventure.text.event.ClickEvent.runCommand("/tsentity export " + GET_VANILLA))
+                        .hoverEvent(net.kyori.adventure.text.event.HoverEvent.showText(Component.text("Downloads Minecraft "
+                                + Bukkit.getMinecraftVersion() + "'s client jar into plugins/TSEntity/vanilla (once)")))));
+    }
+
     /** Tab completion after "export": earlier exports' names (to write over one) and radii. */
     List<String> tabs(String[] a) {
         List<String> out = new ArrayList<>();
         if (a.length == 2) {
+            if (clientJar() == null) out.add(GET_VANILLA);
             File[] done = new File(plugin.getDataFolder(), "exports").listFiles(File::isDirectory);
             if (done != null) for (File f : done) out.add(f.getName());
             out.addAll(List.of("8", "16", "32"));
@@ -223,16 +288,17 @@ final class ModelExport {
         File out = new File(plugin.getDataFolder(), "exports/" + name);
         String where = "plugins/" + plugin.getDataFolder().getName() + "/exports/" + name;
         String ns = namespace(plugin.getConfig().getString("export.namespace", DEFAULT_NAMESPACE));
-        String jarSetting = plugin.getConfig().getString("export.client-jar", "");
-        File jar = jarSetting == null || jarSetting.isBlank() ? null : new File(jarSetting.trim());
+        File jar = clientJar();
         List<File> packs = culling.models().packs();
         int facing = billboarded;
         Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
             String msg;
             NamedTextColor colour = NamedTextColor.GREEN;
+            boolean needsVanilla = jar == null && packs.stream().noneMatch(File::exists);
             try (Assets a = new Assets(packs, jar)) {
                 Builder b = new Builder(a, name, ns);
                 msg = b.build(shots, out, where);
+                needsVanilla |= b.needsVanilla();
                 if (b.elements.isEmpty()) colour = NamedTextColor.YELLOW;
                 else if (facing > 0) msg += " (" + facing + " of the displays turn to face the viewer in game: drawn as placed)";
             } catch (Exception ex) {
@@ -242,7 +308,11 @@ final class ModelExport {
             }
             String m = msg;
             NamedTextColor c = colour;
-            Bukkit.getScheduler().runTask(plugin, () -> p.sendMessage(Component.text(m, c)));
+            boolean offer = needsVanilla;
+            Bukkit.getScheduler().runTask(plugin, () -> {
+                p.sendMessage(Component.text(m, c));
+                if (offer) offerVanilla(p);
+            });
         });
     }
 
@@ -454,11 +524,11 @@ final class ModelExport {
 
     static final class Builder {
         /** Why a display was left out: its vanilla block state, item definition or model needs the client jar. */
-        static final String NEEDS_JAR = "vanilla: set export.client-jar to draw it";
+        static final String NEEDS_JAR = "vanilla: needs Minecraft's own models";
         /** Why a display was left out: the client draws it in code (chests, heads, banners...), there is no model. */
         static final String BY_CODE = "drawn by code, no model";
         /** Why a texture wasn't copied: it is vanilla's and there is no client jar. */
-        static final String TEXTURE_NEEDS_JAR = "vanilla: set export.client-jar to copy it";
+        static final String TEXTURE_NEEDS_JAR = "vanilla: needs Minecraft's own models";
         /** Displays showing these draw nothing (anchors other entities ride on): left out, not drawn. */
         static final Set<String> AIR = Set.of("air", "cave_air", "void_air");
         /** How many names the chat result lists per reason. */
@@ -727,6 +797,12 @@ final class ModelExport {
             return "; left out: " + listed(named);
         }
 
+        /** Whether anything was left out, or stayed without its texture, for want of vanilla's own files. */
+        boolean needsVanilla() {
+            return !a.vanilla && (why.values().stream().anyMatch(w -> w.contains("needs Minecraft's own models"))
+                    || missing.containsValue(TEXTURE_NEEDS_JAR));
+        }
+
         String problems() {
             return a.problems.isEmpty() ? "" : "; " + String.join("; ", a.problems);
         }
@@ -912,7 +988,7 @@ final class ModelExport {
             if (els == null) {
                 if (m.missing() != null) {
                     problem = isVanilla(m.missing()) && !a.vanilla
-                            ? "built on vanilla's " + m.missing() + ": set export.client-jar to draw it"
+                            ? "built on vanilla's " + m.missing() + ": needs Minecraft's own models"
                             : "model " + m.missing() + " not found";
                 }
                 return;

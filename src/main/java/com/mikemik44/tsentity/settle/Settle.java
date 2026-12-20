@@ -63,7 +63,7 @@ import static com.mikemik44.tsentity.solid.Surroundings.where;
  * <b>Removing settle.</b> Nothing else uses this package. Delete it with its tests, then the lines that name it in
  * TSEntity.java (the field, the permission, the routing, the tab completions, the help) and plugin.yml (the usage,
  * tsentity.settle), the settle section of config.yml and the settle parts of ReadMe.txt. The shared pieces
- * (com.mikemik44.tsentity.solid, the collision section) stay: /tsentity shift needs them.
+ * (com.mikemik44.tsentity.solid, the collision section) stay: /tsentity shift uses some of them.
  */
 public final class Settle {
 
@@ -444,7 +444,7 @@ public final class Settle {
     // the box view (/tsentity settle boxes) --------------------------------------------------------------------------
 
     /**
-     * Draw the collision boxes settle (and shift) use for a prop (the wand's selection, else the display looked at) and
+     * Draw the collision boxes settle uses for a prop (the wand's selection, else the display looked at) and
      * the bottom of each display's culling box, for a few seconds, only for this player; and say how they were built and
      * where the lowest model point is against the culling box bottom.
      */
@@ -480,7 +480,7 @@ public final class Settle {
         List<Box> squares = new ArrayList<>();
         for (double[] f : floors) squares.add(Box.aabb(f[0] - f[3], f[1], f[2] - f[3], f[0] + f[3], f[1], f[2] + f[3]));
         drawBoxes(plugin, p, squares, Color.fromRGB(80, 200, 255), 6);
-        p.sendMessage(ChatColor.DARK_GRAY + "Green: the collision boxes shift and settle use. Blue: the bottom of each"
+        p.sendMessage(ChatColor.DARK_GRAY + "Green: the collision boxes settle uses. Blue: the bottom of each"
                 + " culling box (0.5 under the entity); neither moves a model below it.");
     }
 

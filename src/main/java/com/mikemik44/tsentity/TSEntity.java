@@ -1076,12 +1076,12 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 			player.sendMessage(ChatColor.YELLOW + "/tsentity variant " + ChatColor.GRAY + "- teach old -> remade model pairs, then convert old ones");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity fixcmd [radius] [confirm] | undo " + ChatColor.GRAY + "- put in-between custom_model_data on the threshold the client shows (9 with 5 and 10 -> 5)");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity removeclone [radius] [confirm] | undo " + ChatColor.GRAY + "- remove item and block displays that are exact copies of another in the same place");
-			player.sendMessage(ChatColor.GOLD + "Placing models (the entity stays, the model moves):");
-			player.sendMessage(ChatColor.YELLOW + "/tsentity shift [up|down|center] " + ChatColor.GRAY + "- the model of the display you selected or look at: down to its culling box bottom (or onto what's in the way), up out of the ground, or sideways onto its entity; no word: up or down, whichever it needs");
+			player.sendMessage(ChatColor.GOLD + "Placing models:");
+			player.sendMessage(ChatColor.YELLOW + "/tsentity shift [up|down|center] " + ChatColor.GRAY + "- put the entity of the display you selected or look at where it belongs; the model stays in place. up: the model is too far beneath its entity, down: too far above it, center: off to one side; no word: up or down, whichever it needs");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity shift undo " + ChatColor.GRAY + "- put the last one back");
 			if (player.hasPermission(SETTLE_PERMISSION)) {
 				player.sendMessage(ChatColor.YELLOW + "/tsentity settle [radius] [confirm] | undo " + ChatColor.GRAY + "- props slightly in the air or sunk come to rest on what's under them, turned to lie on it (the wand's selection, else everything within the radius)");
-				player.sendMessage(ChatColor.YELLOW + "/tsentity settle boxes " + ChatColor.GRAY + "- draw the collision boxes shift and settle use for the selected or looked-at prop");
+				player.sendMessage(ChatColor.YELLOW + "/tsentity settle boxes " + ChatColor.GRAY + "- draw the collision boxes settle uses for the selected or looked-at prop");
 			}
 			player.sendMessage(ChatColor.GOLD + "View range:");
 			player.sendMessage(ChatColor.YELLOW + "/tsentity cullrange [radius] [confirm] " + ChatColor.GRAY + "- trace how far each display can be seen from and lower its range to that (only ranges of 1 or below, only ever lower)");

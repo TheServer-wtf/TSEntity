@@ -1,7 +1,7 @@
 # Physics for display props: plan and decision
 
-Status: **option A (settle) chosen; phases 0 and 1 built in 1.6.0**, as two commands: `/tsentity shift` (one model
-straight up, down or sideways) and `/tsentity settle` (props come to rest, turned onto what is under them). Option B
+Status: **option A (settle) chosen; phases 0 and 1 built in 1.6.0**, as two commands: `/tsentity shift` (one
+display's entity straight up, down or sideways, its model staying in place; corrected in 1.6.1) and `/tsentity settle` (props come to rest, turned onto what is under them). Option B
 (falling props) is out of scope for TSEntity; option C was ruled out from the start. How to use them: the ReadMe.
 
 The ask (team feedback, 2026-12): "physics simulation, to realistically move and rotate the entity based on
@@ -28,11 +28,10 @@ rules and an event for other plugins' attachments); if it is ever wanted it belo
 the boxes and solver built here. C was never an option: big builds carry tens of thousands of displays, and props
 already cost tick time in entity tracking alone.
 
-**The straight move became `/tsentity shift`** (before 1.6.0 was released). Settle first had a plain mode that only
-translated models down to their culling box. The team asked for that as a rework of shift, "an inversion of" what it
-did: the old shift (still `/tsentity look shift`) moves the entity and keeps the model in place; the new one moves the
-model and keeps the entity in place, "up or down dependent on if the model was in the ground, or too far above it",
-plus center. Settle keeps the full solve only.
+**The straight move became `/tsentity shift`.** Settle first had a plain mode that only translated models down to their
+culling box. The team asked for that as a rework of shift: up, down or center, "up or down" by itself, with the model
+staying in place. 1.6.0 read "an inversion of shift" as "the model moves, the entity stays", which was wrong; since 1.6.1
+the entity moves and the model stays, in every direction. Settle keeps the full solve only.
 
 ## 3. What was built (1.6.0)
 
@@ -52,15 +51,14 @@ plus center. Settle keeps the full solve only.
 - **Moving and undo** (`Moves`): the new transformation, the culling box fitted again, the view range, and the last
   run of each command kept in a file.
 
-**`/tsentity shift [up|down|center] | undo`** (`shift/Shift`, `shift/ShiftRules`): one display, at once. Only the
-translation changes. Each direction is one method in `ShiftRules`, and nothing about the directions is anywhere else:
-- **down:** to the culling box bottom, stopping early on a block or another prop. Never raises.
-- **up:** out of the ground and at least to the culling box bottom. Never lowers. "The ground" is what the model's
-  underside is in. Not ground: a wall it is pushed into by up to 0.25 (a short sideways push would free it), a prop it
-  is more than 0.5 deep in (a chair under a table), and, for models on tilted feet, the floor their leaning legs dip
-  into. A block above in the way, or more than 4 blocks to get out of: left alone, with the reason.
+**`/tsentity shift [up|down|center] | undo`** (`shift/Shift`, `shift/ShiftRules`): one display, at once. The model's
+lowest point ends up exactly 0.5 under the entity (the bottom of its culling box), never lower, and nothing moves on
+screen: the translation and the entity move by the same amount, opposite ways. `ShiftRules` says how far:
+- **up:** the model is too far beneath its entity. **down:** too far above it. **no word:** whichever it needs.
 - **center:** the model's middle onto the entity, sideways only.
-- **no word:** up when up has something to fix, else down.
+- **Blocks** (team, 2026-12): only full blocks count, double slabs included; slabs, stairs, heads, barriers and the like
+  never stop a shift. As the model doesn't move, the one place that matters is the block the entity would end up in: in a
+  full block the model would be lit as if buried, so it isn't shifted and says so.
 
 **`/tsentity settle [radius] [confirm] | undo | boxes`** (`settle/Settle`, `settle/Solver`, `settle/Hull2`), in
 removeclone's style (dry run with particles and a clickable [Apply], confirm, undo). Also on the wand's selection. Drop
@@ -97,7 +95,7 @@ unloaded chunks are left alone.
 - **View range.** A range below 1 grows by the blocks moved / 64, never past 1, so ranges lowered by the wand or
   `cullrange` still reach as far as before.
 - **Stacks.** Settle moves a display and every display riding it as one; riders follow their base's teleport. Shift
-  moves one display's model, and its riders stay.
+  puts the models of riding displays back by the same amount, so the whole stack stays in place.
 - **Undo.** The last run of each command (server-wide, like removeclone's), in memory and in
   `plugins/TSEntity/shift-undo.txt` and `settle-undo.txt`.
 
@@ -132,9 +130,6 @@ edge-edge case a face-only test misses, rebasing a transformation, the undo reco
 
 Still open:
 - Does settle stay, now that shift covers the straight move?
-- A model that stands on a floor more than 0.5 under its entity hangs below its culling box, so `shift up` (and `shift`
-  by itself) raises it off that floor. Is that wanted, or should such a model be left on its floor?
-- The limits in `ShiftRules` (walls 0.25, props 0.5, ground 4 blocks) are first guesses.
 - May settle move an entity into another block cell when that's the only way to keep the model inside its box (it
   changes the light)?
 - Settle doesn't know tilted feet yet: it rests such models on their leaning legs' lowest corners.

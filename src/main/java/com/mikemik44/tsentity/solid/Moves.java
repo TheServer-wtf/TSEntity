@@ -94,11 +94,16 @@ public final class Moves {
 
     /** A display as it is now, and as it will be: entity up by dy, transformation {@code after} (null: as it is). */
     public Entry entry(Display d, boolean base, double dy, float[] after) {
+        return entry(d, base, 0, dy, 0, after);
+    }
+
+    /** The same, with the entity moved by dx, dy, dz. */
+    public Entry entry(Display d, boolean base, double dx, double dy, double dz, float[] after) {
         Location l = d.getLocation();
         float[] now = floats(d.getTransformation());
         return new Entry(d.getUniqueId(), base, l.getX(), l.getY(), l.getZ(), now, d.getDisplayWidth(), d.getDisplayHeight(),
                 d.getViewRange(), d.getPersistentDataContainer().get(fittedFor, PersistentDataType.STRING),
-                l.getX(), l.getY() + dy, l.getZ(), after == null ? now : after);
+                l.getX() + dx, l.getY() + dy, l.getZ() + dz, after == null ? now : after);
     }
 
     /**
@@ -119,6 +124,12 @@ public final class Moves {
         last.clear();
         last.addAll(kept);
         return true;
+    }
+
+    /** Drop the last run: nothing came of it, so there is nothing to undo. */
+    public void forget() {
+        last.clear();
+        file.delete();
     }
 
     /**
@@ -179,9 +190,9 @@ public final class Moves {
                 edited++;
                 continue;
             }
-            if (u.base() && Math.abs(l.getY() - u.y()) > 1e-9) {
+            if (u.base() && (Math.abs(l.getX() - u.x()) > 1e-9 || Math.abs(l.getY() - u.y()) > 1e-9 || Math.abs(l.getZ() - u.z()) > 1e-9)) {
                 Location to = l.clone();
-                to.setY(u.y());                                // entities are only ever moved straight up or down
+                to.set(u.x(), u.y(), u.z());
                 teleport(d, to);
             }
             d.setTransformation(transformation(u.before()));

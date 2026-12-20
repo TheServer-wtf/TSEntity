@@ -1,5 +1,5 @@
 name: TSEntity
-version: 1.6.0
+version: 1.6.1
 main: com.mikemik44.tsentity.TSEntity
 api-version: '26.3'
 description: Display entity tools for TheServer - view range wand, culling boxes fitted from the resource pack's models, settling props onto what's under them, and builds exported as Blockbench models
@@ -26,10 +26,11 @@ commands:
 
 permissions:
   tsentity.admin:
-    description: Use /tsentity (all but export)
+    description: Use /tsentity
     default: op
     children:
       tsentity.settle: true
+      tsentity.export: true
   tsentity.settle:
     description: Use /tsentity settle (builders; props in the air or sunk come to rest on what's under them)
     default: op
