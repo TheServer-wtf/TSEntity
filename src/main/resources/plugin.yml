@@ -1,5 +1,5 @@
 name: TSEntity
-version: 1.6.1
+version: 1.6.2
 main: com.mikemik44.tsentity.TSEntity
 api-version: '26.3'
 description: Display entity tools for TheServer - view range wand, culling boxes fitted from the resource pack's models, settling props onto what's under them, and builds exported as Blockbench models

@@ -333,7 +333,7 @@ Blocks: the only block that stops a shift is a FULL block where the entity would
 lit as if it were buried and its model goes dark. Stone, planks and DOUBLE slabs are full blocks. Slabs, stairs, heads,
 barriers, glass and anything else that isn't a full block (or lets the light through) never stop it.
 
-Left alone, with the reason: tilted displays (a pitch), displays riding another entity, models on the ignore list, block
+Left alone, with the reason: displays riding another entity, models on the ignore list, block
 displays whose block isn't listed under collision.block-displays, displays that turn to face the viewer (billboard),
 text displays, and models no pack has. After a move the culling box is fitted again and drawn for a few seconds.
 

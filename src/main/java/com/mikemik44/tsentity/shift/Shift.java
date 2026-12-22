@@ -163,9 +163,8 @@ public final class Shift {
         }
         if (culling.ignored(d)) return "its model is on the ignore list (/tsentity ignore list), so it keeps its offset";
         if (d.isInsideVehicle()) return "it rides another entity, which decides where it stands";
-        if (Math.abs(d.getLocation().getPitch()) >= 0.01) {
-            return String.format(Locale.ROOT, "it is tilted (pitch %.1f°); only upright displays are shifted", d.getLocation().getPitch());
-        }
+        // A tilted display (pitch) is fine since 1.6.2: the entity moves straight up or down and Rigid.rebase turns that
+        // move into its tilted frame, so the model stays exactly in place (ShiftRulesTest checks pitch 30).
         if (d.getBillboard() != Display.Billboard.FIXED) return "it turns to face the viewer (billboard), so it has no fixed shape";
         return null;
     }
