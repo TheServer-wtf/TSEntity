@@ -122,6 +122,60 @@ final class ColorSlider {
         return out;
     }
 
+    /**
+     * The colours an item was given, one per tint slot, null where the slot shows its default. Empty = the untinted
+     * base. A colour that equals the slot's default counts as untinted (it looks the same), and so does a dye on a
+     * model that reads none. With no item definition to go by: the dye, then the custom_model_data colours, as stored.
+     */
+    List<Integer> own(ItemStack it) {
+        List<Integer> out = new ArrayList<>();
+        if (it == null || it.getType().isAir()) return out;
+        DyedItemColor dye = it.getData(DataComponentTypes.DYED_COLOR);
+        CustomModelData cmd = it.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
+        if (culling.known(it)) {
+            for (Models.Tint t : tints(it)) {
+                int now = current(it, t);
+                out.add(now == t.defaultRgb() ? null : (Integer) now);
+            }
+        } else {
+            if (dye != null) out.add(dye.color().asRGB());
+            if (cmd != null) for (Color c : cmd.colors()) out.add(c.asRGB());
+        }
+        return VariantTint.trim(out);
+    }
+
+    /**
+     * {@code item} in the colours {@code from} was given instead of its own: slot 1's colour into slot 1 and so on,
+     * whatever each slot is read from (dye or custom_model_data). Null when the item's model has fewer slots than
+     * there are colours, so a colour would be lost.
+     */
+    ItemStack withColoursOf(ItemStack item, ItemStack from) {
+        List<Integer> colours = own(from);
+        ItemStack out = item.clone();
+        CustomModelData old = out.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
+        out.unsetData(DataComponentTypes.DYED_COLOR);
+        CustomModelData has = from.getData(DataComponentTypes.CUSTOM_MODEL_DATA);
+        // no definition for the item: the slots are unknown, so the colours go over exactly as they are stored
+        List<Color> stored = culling.known(item) || has == null ? List.of() : has.colors();
+        if (old != null) {
+            CustomModelData.Builder b = CustomModelData.customModelData().addColors(stored);
+            b.addFloats(old.floats()); b.addFlags(old.flags()); b.addStrings(old.strings());
+            out.setData(DataComponentTypes.CUSTOM_MODEL_DATA, b.build());
+        } else if (!stored.isEmpty()) {
+            out.setData(DataComponentTypes.CUSTOM_MODEL_DATA, CustomModelData.customModelData().addColors(stored).build());
+        }
+        if (!culling.known(item)) {
+            DyedItemColor dye = from.getData(DataComponentTypes.DYED_COLOR);
+            if (dye != null) out.setData(DataComponentTypes.DYED_COLOR, dye);
+            return out;
+        }
+        List<Models.Tint> tints = tints(item);
+        if (colours.size() > tints.size()) return null;
+        Map<Integer, Integer> set = new java.util.TreeMap<>();
+        for (int i = 0; i < colours.size(); i++) if (colours.get(i) != null) set.put(i, colours.get(i));
+        return set.isEmpty() ? out : recolor(out, tints, set);
+    }
+
     void show(Player p, ItemStack item, Consumer<ItemStack> write) {
         List<Models.Tint> tints = tints(item);
         List<DialogInput> inputs = new ArrayList<>();

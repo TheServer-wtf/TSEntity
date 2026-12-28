@@ -427,7 +427,17 @@ Building
 --------
 gradle build (Gradle 9, Java 25). The plugin jar is build/libs/TSEntity-<version>.jar; the tests run with the build.
 
+Old models into their remakes, by model and colour (/tsentity variant)
+----------------------------------------------------------------------
+/tsentity variant old                        the wand's selection is the old model
+/tsentity variant new                        the wand's selection is its remake, placed exactly over it
+/tsentity variant convert [radius] [confirm] swaps the old ones; without "confirm" it only counts them
+/tsentity variant undo [radius] | list | remove <model>
 
-
-
-
+An untinted display and a tinted or dyed one of the same model are different (since 1.6.3):
+  - Both halves of the pair in the same colour (base and base, red and red): the pair is about the model. Displays in
+    any colour are swapped and keep their own, slot 1 to slot 1, whether a slot is a dye or a custom_model_data colour.
+  - The colour changes (base to a dyed remake): only displays in the colour it was taught with. Teach one per colour;
+    the exact colour always wins over the pair for any colour.
+  - No pair for a display's colour, or more colours than the remake has slots: left alone and listed.
+A colour equal to the slot's default counts as untinted. The rule: src/main/java/com/mikemik44/tsentity/VariantTint.java.

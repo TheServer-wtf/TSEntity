@@ -189,12 +189,12 @@ public final class TSEntity extends JavaPlugin implements Listener, TabCompleter
 		getServer().getPluginManager().registerEvents(this, this);
 		culling = new Culling(this);
 		culling.enable();
-		variants = new Variants(this, culling::modelKey, d -> culling.apply(d, false, false), culling::itemMatrix);
+		colorSlider = new ColorSlider(culling);
+		variants = new Variants(this, culling::modelKey, d -> culling.apply(d, false, false), culling::itemMatrix, colorSlider);
 		frames = new Frames(this, variants, culling);
 		cullRange = new CullRange(this, culling);
 		cmdFix = new CmdFix(this, culling);
 		clones = new Clones(this, culling);
-		colorSlider = new ColorSlider(culling);
 		tintClipboard = new TintClipboard(this, colorSlider);
 		modelExport = new ModelExport(this, culling);
 		Surroundings surroundings = new Surroundings(this, culling);

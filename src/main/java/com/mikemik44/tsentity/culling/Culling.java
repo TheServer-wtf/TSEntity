@@ -536,6 +536,11 @@ public final class Culling implements Listener {
         return models.item(id, cmd);
     }
 
+    /** Whether a pack has this item's definition; without one nobody can say which colour slots its model reads. */
+    public boolean known(ItemStack item) {
+        return shape(item) != null;
+    }
+
     /**
      * The item's frame transform (its model's display.fixed, through its parents) when the packs give it exactly,
      * else null (see {@link #fixedProblem}). Frame conversion in NONE mode bakes this into the transformation, so it
